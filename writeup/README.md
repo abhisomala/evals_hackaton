@@ -49,7 +49,7 @@ A director gives an actor a note between takes: "same line, but angrier." The ac
 
 ## 5. Results
 
-**Status (2026-12-05 17:15 EST):** `eleven_v3` complete (54/54); `eleven_v4` partial (45/54); `step-audio-editx` not started; `indextts2` complete (54/54).
+**Status (2026-12-05 17:18 EST):** `eleven_v3` complete (54/54); `eleven_v4` complete (54/54); `step-audio-editx` partial (16/54); `indextts2` complete (54/54).
 
 Two-path run on `data/tasks.json` (9 CREMA-D clips × literal/director paths × 3 rounds = 54 takes per model). Every take is scored against the clip's original audio (retention) and the original video (Lock), so round 1 is scored too, unlike the single-path table it replaces. Means are over all scored rounds; per-round numbers are in `grading/summary.csv`.
 
@@ -58,10 +58,12 @@ Two-path run on `data/tasks.json` (9 CREMA-D clips × literal/director paths × 
 | `eleven_v3` | literal | 27/27 | 0.638 | 0.561 | 2.92 | 1.00 | 0.52 |
 | `eleven_v3` | director | 27/27 | 0.632 | 0.563 | 2.94 | 1.00 | 0.52 |
 | `eleven_v3` | all | 54/54 | 0.635 | 0.562 | 2.93 | 1.00 | 0.52 |
-| `eleven_v4` (partial) | literal | 24/27 | 0.613 | 0.527 | 2.68 | 1.00 | 0.50 |
-| `eleven_v4` (partial) | director | 21/27 | 0.636 | 0.532 | 2.62 | 1.00 | 0.57 |
-| `eleven_v4` (partial) | all | 45/54 | 0.624 | 0.529 | 2.65 | 1.00 | 0.53 |
-| `step-audio-editx` | — | 0/54 | not scored | not scored | — | — | — |
+| `eleven_v4` | literal | 27/27 | 0.634 | 0.552 | 2.83 | 1.00 | 0.56 |
+| `eleven_v4` | director | 27/27 | 0.653 | 0.557 | 2.78 | 1.00 | 0.59 |
+| `eleven_v4` | all | 54/54 | 0.643 | 0.555 | 2.80 | 1.00 | 0.57 |
+| `step-audio-editx` (partial) | literal | 9/27 | 0.665 | 0.578 | 2.92 | 0.99 | 0.56 |
+| `step-audio-editx` (partial) | director | 7/27 | 0.651 | 0.605 | 3.30 | 0.93 | 0.29 |
+| `step-audio-editx` (partial) | all | 16/54 | 0.659 | 0.590 | 3.09 | 0.96 | 0.44 |
 | `indextts2` | literal | 27/27 | 0.665 | 0.719 | 5.09 | 1.00 | 0.70 |
 | `indextts2` | director | 27/27 | 0.683 | 0.714 | 4.71 | 1.00 | 0.67 |
 | `indextts2` | all | 54/54 | 0.674 | 0.717 | 4.90 | 1.00 | 0.69 |
