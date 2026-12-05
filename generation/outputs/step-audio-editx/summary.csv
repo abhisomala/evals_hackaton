@@ -1,0 +1,5 @@
+model_id,round,n_rows,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,same_words,fits_duration_rate
+step-audio-editx,1,20,1.0000,12.0858,3.1306,0.7210,0.9929,0.1500
+step-audio-editx,2,20,0.6498,12.8562,2.5808,0.5150,0.9929,0.2500
+step-audio-editx,3,20,0.6876,12.9622,2.3234,0.3280,0.9500,0.5000
+step-audio-editx,all,60,0.6687,12.6348,2.6783,0.5213,0.9786,0.3000

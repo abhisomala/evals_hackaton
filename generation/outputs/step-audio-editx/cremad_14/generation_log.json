@@ -1,0 +1,103 @@
+[
+  {
+    "round": 1,
+    "instruction": "Quieter, please. Same pace and tone.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "audio of data/clips/1015_IOM_ANG_XX.mp4",
+      "prompt_text": "I'm on my way to the meeting",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "whisper"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "round 1 edits the actor's original audio from data/clips/1015_IOM_ANG_XX.mp4"
+    },
+    "output": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_14/round_1.wav",
+    "duration_sec": 1.8,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T20:40:02+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Hold for a moment after 'way' before the rest of the line. Keep it quiet.",
+    "prior_instructions": [
+      "Quieter, please. Same pace and tone."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "I'm on my way to the meeting",
+      "ops": [
+        {
+          "edit_type": "clone",
+          "target_text": "I'm on my way... to the meeting"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_14/round_1.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_14/round_2.wav",
+    "duration_sec": 2.28,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T20:40:04+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Drop the pitch, deeper and more grounded. Keep it quiet and the pause after 'way'.",
+    "prior_instructions": [
+      "Quieter, please. Same pace and tone.",
+      "Hold for a moment after 'way' before the rest of the line. Keep it quiet."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "I'm on my way... to the meeting",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "deeply"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_14/round_2.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_14/round_3.wav",
+    "duration_sec": 2.16,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T20:40:05+00:00"
+  }
+]
