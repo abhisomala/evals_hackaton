@@ -9,6 +9,7 @@ python generation/generate.py                      # all Tier 1 models, every cl
 python generation/generate.py --dry-run            # print exactly what would be sent; no API calls
 python generation/generate.py --models eleven_v3 --clips cremad_01      # one model, one clip
 python generation/generate.py --force              # redo clips that are already complete
+python generation/generate.py --models eleven_v4    # Tier 2: Eleven v4
 ```
 
 API keys come from the environment or a repo-root `.env` (gitignored):
@@ -33,7 +34,7 @@ outputs/<model_id>/<clip_id>/round_<n>.wav
 outputs/<model_id>/<clip_id>/generation_log.json
 ```
 
-model_ids: `eleven_v3`, `gpt-4o-mini-tts` (Hume Octave dropped: no credits). Person C's scorer reads this
+model_ids: `eleven_v3`, `gpt-4o-mini-tts` (Tier 1; Hume Octave dropped: no credits) and `eleven_v4` (Tier 2, same key and controls as v3). Person C's scorer reads this
 pattern. WAVs are 16-bit mono; the sample rate is whatever the vendor returns (24 kHz for
 ElevenLabs and OpenAI).
 
@@ -46,6 +47,7 @@ the previous take was sent), `output`, `duration_sec` and `target_duration_sec`.
 | model_id | Direction sent | Previous take sent? |
 |---|---|---|
 | `eleven_v3` | All notes so far, mapped to inline audio tags (`[lower, deeper voice] [projecting loudly] …`), `...` after a word for a pause, and `voice_settings.speed` for pace | No, the API takes no reference audio |
+| `eleven_v4` | Same as `eleven_v3` (same tags, pauses and speed), so the comparison isolates the model | No, the API takes no reference audio |
 | `gpt-4o-mini-tts` | All notes so far plus the target duration, in `instructions` | No, the API takes no reference audio |
 
 ElevenLabs has no free-text instruction field, so its notes are translated by the lexicons
