@@ -5,7 +5,7 @@ Score every generated round on two pillars — Retention and Lock — and produc
 results table across all clips, all rounds, all models tested.
 
 ## Inputs
-- `generation/outputs/<clip_id>/round_<n>.wav` (from Person B)
+- `generation/outputs/<model_id>/<clip_id>/round_<n>.wav` (from Person B) — at least 2 model_ids
 - `data/clips/<clip_id>.mp4` (original locked video, from Person A)
 - `data/tasks.json` (expected_retained_traits / expected_new_traits per round)
 
@@ -32,9 +32,10 @@ def score_lock(wav_path: str, video_path: str, original_duration_sec: float) -> 
     Returns {"lse_d": ..., "lse_c": ..., "duration_match": ...}
     """
 
-def run_all(tasks_json_path: str, outputs_dir: str, clips_dir: str) -> None:
+def run_all(tasks_json_path: str, outputs_dir: str, clips_dir: str, model_ids: list[str]) -> None:
     """
-    Iterates every clip/round, calls score_retention + score_lock, writes results.csv.
+    Iterates every model_id, every clip, every round, calls score_retention + score_lock,
+    writes results.csv with one row per model_id x clip_id x round.
     """
 ```
 
@@ -43,11 +44,12 @@ Person B's real ElevenLabs output — swap in real files from generation/outputs
 
 ## Output contract
 `grading/results.csv` with exactly these columns:
-`clip_id,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,notes`
+`model_id,clip_id,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,notes`
 
 ## Acceptance criteria
 - [ ] Scorer runs end-to-end with one command: `python grading/score.py`
-- [ ] Produces one row per clip per round (3 rows per clip minimum)
+- [ ] Produces one row per model_id per clip per round (at least 2 models x 3 rounds per clip)
+- [ ] Results clearly comparable across model_id so a reader can see which model degrades faster
 - [ ] Retention score for round 1 is a baseline (nothing to retain yet) — don't penalize it
       for "missing" prior traits, flag it as round 1 in notes
 - [ ] Lock scores (LSE-D/LSE-C/duration_match) computed against the ORIGINAL video every

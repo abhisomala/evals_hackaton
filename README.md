@@ -38,10 +38,15 @@ Cite both in the writeup.
 
 ## Interface contract (lock this, don't change mid-build)
 - `data/tasks.json` — schema below. Only Person A writes this file.
-- `generation/outputs/<clip_id>/round_<n>.wav` — exact naming Person B commits to.
+- `generation/outputs/<model_id>/<clip_id>/round_<n>.wav` — exact naming Person B commits to.
   Person C's scorer is written against this pattern from the start.
-- `grading/results.csv` — columns: clip_id, round, retention_score, lipsync_lse_d,
+- `grading/results.csv` — columns: model_id, clip_id, round, retention_score, lipsync_lse_d,
   lipsync_lse_c, duration_match, notes
+
+## Models tested
+At least two ElevenLabs model variants, to satisfy the "results separate models" judging
+criterion: `eleven_v3` (directed audio-tag control) vs `eleven_multilingual_v2` or
+`eleven_turbo_v2_5` (no audio-tag support). Same API/auth, run the full task set through each.
 
 ## Stack
 ElevenLabs v3 (generation, directed via audio tags) · SpeechBrain ECAPA-TDNN (retention/identity)
