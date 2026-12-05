@@ -17,8 +17,13 @@ Optional voice overrides: `ELEVENLABS_VOICE_ID`, `OPENAI_TTS_VOICE`.
 One voice per model is used for every clip and round.
 
 Before any API call the script checks that every clip has a spoken line, every ElevenLabs
-note maps to a control, and every selected model has a key. Complete clips are skipped on
-rerun. A failing clip is reported at the end without stopping the other models.
+note maps to a control, and every selected model has a key. On rerun, a clip is skipped
+only if its log was made from the same notes, line and target duration as the current
+`tasks.json`; otherwise it is regenerated. Takes are built in `outputs/.staging/` and only
+replace a clip's existing takes once every round succeeds, so a failed run (even with
+`--force`) never destroys a complete set. A failing clip is reported at the end without
+stopping the other models. Requests are retried only when they never reached the server
+(connection errors) or got 429/5xx, so a take isn't billed twice.
 
 ## Output contract — exact, don't deviate
 
@@ -43,7 +48,11 @@ the previous take was sent), `output`, `duration_sec` and `target_duration_sec`.
 | `gpt-4o-mini-tts` | All notes so far plus the target duration, in `instructions` | No, the API takes no reference audio |
 
 ElevenLabs has no free-text instruction field, so its notes go through
-`ELEVENLABS_TAG_LEXICON` / `ELEVENLABS_PACE_LEXICON` in `generate.py`. A note matching neither stops the run, so extend them when real notes land.
+`ELEVENLABS_TAG_LEXICON` / `ELEVENLABS_PACE_LEXICON` in `generate.py`, applied in order:
+a negated mention ("less angry", "don't shout") removes that tag or resets the pace, and a
+later tag replaces earlier ones it contradicts (`TAG_CONFLICTS`, e.g. "quieter" then
+"louder"). Dropped tags are logged in `api_params.tags_dropped_by_later_notes`. A note
+matching neither lexicon stops the run, so extend them when real notes land.
 ElevenLabs also can't be told the target duration.
 
 ## The spoken line

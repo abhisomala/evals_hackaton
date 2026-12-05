@@ -30,6 +30,7 @@ import time
 import wave
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,7 @@ LINES_FILE = GEN_DIR / "lines.json"
 HTTP_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_RETRIES = 4
+MAX_RETRY_DELAY_SEC = 60.0
 
 
 class PipelineError(RuntimeError):
@@ -129,9 +131,13 @@ def compose_direction(prior: list[str], current: str, target_duration_sec: float
 
 # ElevenLabs v3 has no free-text instruction field. Its structured control paths are inline
 # audio tags (emotion/delivery) and voice_settings.speed (pace: v3 has no pacing tags and no
-# SSML breaks). Notes are mapped onto those with the two lexicons below. A note that matches
-# neither stops the run during preflight rather than silently giving ElevenLabs an empty
-# direction: extend the lexicons when Person A's real notes land.
+# SSML breaks). Notes are mapped onto those with the two lexicons below:
+#   - Notes are applied in order. A negated mention ("less angry", "don't shout") removes
+#     that tag or resets the pace; it never adds it.
+#   - A later tag replaces earlier tags it contradicts (TAG_CONFLICTS), so "quieter" then
+#     "louder" ends as [shouting], not [quietly] [shouting]. The last pace note wins.
+# A note that matches neither lexicon stops the run during preflight rather than silently
+# giving ElevenLabs an empty direction: extend the lexicons when Person A's real notes land.
 ELEVENLABS_TAG_LEXICON: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bang(er|ry|rier|rily)\b", re.I), "angry"),
     (re.compile(r"\b(quiet(er|ly|ness)?|soft(er|ly)?|hushed)\b", re.I), "quietly"),
@@ -159,24 +165,74 @@ ELEVENLABS_PACE_LEXICON: list[tuple[re.Pattern[str], float]] = [
 ]
 
 
-def note_to_controls(note: str) -> tuple[list[str], float | None]:
-    tags = [tag for pattern, tag in ELEVENLABS_TAG_LEXICON if pattern.search(note)]
-    speeds = [speed for pattern, speed in ELEVENLABS_PACE_LEXICON if pattern.search(note)]
-    return tags, (speeds[-1] if speeds else None)
+# Tags that can't hold at the same time; a newer one removes the older ones it lists.
+_CONFLICT_GROUPS = [
+    ({"quietly", "whispers"}, {"shouting"}),
+    ({"happy"}, {"sad"}),
+    ({"calm"}, {"nervous", "excited", "fearful"}),
+]
+TAG_CONFLICTS: dict[str, set[str]] = {}
+for _a, _b in _CONFLICT_GROUPS:
+    for _t in _a:
+        TAG_CONFLICTS.setdefault(_t, set()).update(_b)
+    for _t in _b:
+        TAG_CONFLICTS.setdefault(_t, set()).update(_a)
+
+# Words that flip the meaning of a trait mentioned right after them in the same clause.
+# Counted, so a double negative ("don't lose the anger") reads as keeping it.
+NEGATORS = {
+    "not", "no", "never", "don't", "dont", "doesn't", "isn't", "less", "without",
+    "stop", "lose", "drop", "fewer",
+}
+NEGATION_WINDOW = 4  # words before the trait that are checked
+_CLAUSE_SPLIT = re.compile(r"[,.;:!?]|\bbut\b|\band\b", re.I)
 
 
-def notes_to_controls(notes: list[str]) -> tuple[list[str], float | None]:
-    """Cumulative, de-duplicated tags for all notes so far, and the most recent pace note."""
+def _negated(clause: str, start: int) -> bool:
+    words = re.findall(r"[a-z']+", clause[:start].lower())[-NEGATION_WINDOW:]
+    return sum(w in NEGATORS for w in words) % 2 == 1
+
+
+def note_to_actions(note: str) -> list[tuple[str, str, Any]]:
+    """Ordered actions for one note: ("add"|"remove", "tag", name) or ("set", "speed", value|None)."""
+    found: list[tuple[int, tuple[str, str, Any]]] = []
+    offset = 0
+    for clause in _CLAUSE_SPLIT.split(note):
+        for pattern, tag in ELEVENLABS_TAG_LEXICON:
+            for m in pattern.finditer(clause):
+                op = "remove" if _negated(clause, m.start()) else "add"
+                found.append((offset + m.start(), (op, "tag", tag)))
+        for pattern, speed in ELEVENLABS_PACE_LEXICON:
+            for m in pattern.finditer(clause):
+                value = None if _negated(clause, m.start()) else speed  # None = back to normal pace
+                found.append((offset + m.start(), ("set", "speed", value)))
+        offset += len(clause) + 1
+    return [action for _, action in sorted(found, key=lambda x: x[0])]
+
+
+def notes_to_controls(notes: list[str]) -> tuple[list[str], float | None, list[str]]:
+    """Apply every note in order. Returns (tags, speed or None, tags that were dropped)."""
     tags: list[str] = []
     speed: float | None = None
+    dropped: list[str] = []
+
+    def drop(tag: str) -> None:
+        if tag in tags:
+            tags.remove(tag)
+            dropped.append(tag)
+
     for note in notes:
-        found, note_speed = note_to_controls(note)
-        for tag in found:
-            if tag not in tags:
-                tags.append(tag)
-        if note_speed is not None:
-            speed = note_speed
-    return tags, speed
+        for op, kind, value in note_to_actions(note):
+            if kind == "speed":
+                speed = value
+            elif op == "remove":
+                drop(value)
+            else:
+                for other in TAG_CONFLICTS.get(value, ()):
+                    drop(other)
+                if value not in tags:
+                    tags.append(value)
+    return tags, speed, dropped
 
 
 # --------------------------------------------------------------------------------------
@@ -212,17 +268,40 @@ def audio_from_wav_bytes(data: bytes) -> Audio:
 # --------------------------------------------------------------------------------------
 # HTTP with retries.
 # --------------------------------------------------------------------------------------
+def retry_delay(resp: httpx.Response, attempt: int) -> float:
+    """Seconds to wait before retrying: Retry-After (seconds or HTTP date), else backoff. Capped."""
+    backoff = float(2**attempt)
+    header = resp.headers.get("retry-after")
+    if not header:
+        return backoff
+    try:
+        delay = float(header)
+    except ValueError:
+        try:
+            delay = (parsedate_to_datetime(header) - datetime.now(timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            return backoff
+    return min(max(delay, 0.0), MAX_RETRY_DELAY_SEC)
+
+
 def post_with_retries(client: httpx.Client, url: str, **kwargs: Any) -> httpx.Response:
     for attempt in range(MAX_RETRIES + 1):
         try:
             resp = client.post(url, **kwargs)
-        except httpx.TransportError as exc:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            # Only retried when the request never reached the server, so a take is never billed
+            # twice. Other transport errors (e.g. a read timeout) fail the clip instead.
             if attempt == MAX_RETRIES:
                 raise PipelineError(f"POST {url} failed after {attempt + 1} tries: {exc}") from exc
             time.sleep(2**attempt)
             continue
+        except httpx.TransportError as exc:
+            raise PipelineError(
+                f"POST {url} failed ({type(exc).__name__}: {exc}); not retried because the "
+                "request may already have been processed and billed"
+            ) from exc
         if resp.status_code in RETRY_STATUSES and attempt < MAX_RETRIES:
-            time.sleep(float(resp.headers.get("retry-after", 2**attempt)))
+            time.sleep(retry_delay(resp, attempt))
             continue
         if resp.is_error:
             raise PipelineError(f"POST {url} -> HTTP {resp.status_code}: {resp.text[:500]}")
@@ -300,8 +379,7 @@ class ElevenLabsV3(Backend):
         problems = []
         for task in tasks:
             for rnd in task["rounds"]:
-                tags, speed = note_to_controls(rnd["instruction"])
-                if not tags and speed is None:
+                if not note_to_actions(rnd["instruction"]):
                     problems.append(
                         f"eleven_v3: note for {task['clip_id']} round {rnd['round']} maps to no audio tag "
                         f"or pace: {rnd['instruction']!r}. Add a pattern to ELEVENLABS_TAG_LEXICON "
@@ -310,7 +388,7 @@ class ElevenLabsV3(Backend):
         return problems
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-        tags, speed = notes_to_controls(req.prior_instructions + [req.instruction])
+        tags, speed, dropped = notes_to_controls(req.prior_instructions + [req.instruction])
         text = " ".join([f"[{t}]" for t in tags] + [req.line])
         voice_settings: dict[str, Any] = {"stability": self.stability}
         if speed is not None:
@@ -325,6 +403,7 @@ class ElevenLabsV3(Backend):
                 "voice_settings": voice_settings,
             },
             "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+            "tags_dropped_by_later_notes": dropped,
             "target_duration_sent": False,
         }
         prior_audio = {
@@ -454,7 +533,7 @@ def generate_round(
         "model_id": backend.model_id,
         "line": line,
         "prior_audio": result.prior_audio,
-        "output": str(wav_path.relative_to(REPO_ROOT)) if wav_path.is_relative_to(REPO_ROOT) else str(wav_path),
+        "output": rel(wav_path),
         "duration_sec": round(result.audio.duration_sec, 3) if result.audio else None,
         "target_duration_sec": target_duration_sec,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -462,26 +541,65 @@ def generate_round(
     return str(wav_path), entry, result.state
 
 
-def clip_is_complete(clip_dir: Path, n_rounds: int) -> bool:
+def existing_clip_status(clip_dir: Path, task: dict, line: str) -> str:
+    """'missing', 'complete', or why the existing takes no longer match tasks.json.
+
+    A clip counts as complete only if its log was made from the same notes, line and target
+    duration as the current tasks.json: when Person A replaces placeholder notes under the
+    same clip_id, the old takes must be regenerated, not scored.
+    """
     log_path = clip_dir / "generation_log.json"
     if not log_path.exists():
-        return False
+        return "missing"
     try:
-        logged = [e["round"] for e in json.loads(log_path.read_text())]
+        log = json.loads(log_path.read_text())
+        logged = [(e["round"], e["instruction"], e["line"], e.get("target_duration_sec")) for e in log]
     except (ValueError, KeyError, TypeError):
-        return False
-    return logged == list(range(1, n_rounds + 1)) and all(
-        (clip_dir / f"round_{n}.wav").exists() for n in range(1, n_rounds + 1)
-    )
+        return "unreadable log"
+    wanted = [
+        (r["round"], r["instruction"], line, task.get("original_duration_sec")) for r in task["rounds"]
+    ]
+    if logged != wanted:
+        return "notes, line or target duration changed since these takes were made"
+    if not all((clip_dir / f"round_{r['round']}.wav").exists() for r in task["rounds"]):
+        return "a round's wav is missing"
+    return "complete"
+
+
+def staging_dir(output_dir: Path, model_id: str, clip_id: str) -> Path:
+    # Hidden, and outside the <model_id>/<clip_id> tree the grader reads.
+    return output_dir / ".staging" / model_id / clip_id
+
+
+def publish_clip(staged: Path, clip_dir: Path, n_rounds: int) -> None:
+    """Move a fully generated clip from staging into place, replacing any older takes."""
+    clip_dir.mkdir(parents=True, exist_ok=True)
+    for n in range(1, n_rounds + 1):
+        (staged / f"round_{n}.wav").replace(clip_dir / f"round_{n}.wav")
+    for extra in clip_dir.glob("round_*.wav"):  # stale higher rounds from an older, longer task
+        if extra.stem.removeprefix("round_") not in {str(n) for n in range(1, n_rounds + 1)}:
+            extra.unlink()
+    (staged / "generation_log.json").replace(clip_dir / "generation_log.json")  # last: marks complete
+    staged.rmdir()
+
+
+def rel(path: Path) -> str:
+    return str(path.relative_to(REPO_ROOT)) if path.is_relative_to(REPO_ROOT) else str(path)
 
 
 def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_run: bool) -> None:
+    """Generate every round of one clip.
+
+    Takes are built in a staging folder and only replace the clip's existing takes once all
+    rounds succeed, so a failure (or a --force rerun that fails) never destroys a complete set.
+    A failed attempt's partial takes and log stay in staging for debugging until the next run.
+    """
     clip_id = task["clip_id"]
     clip_dir = output_dir / backend.model_id / clip_id
-    if not dry_run:
-        # A clip's rounds are one chain: never mix takes from an earlier run with new ones.
-        for old in [*clip_dir.glob("round_*.wav"), clip_dir / "generation_log.json"]:
-            old.unlink(missing_ok=True)
+    work_dir = staging_dir(output_dir, backend.model_id, clip_id)
+    if not dry_run and work_dir.exists():
+        for old in work_dir.iterdir():
+            old.unlink()
     log: list[dict] = []
     prior_instructions: list[str] = []
     prior_audio_path: str | None = None
@@ -496,22 +614,28 @@ def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_r
             prior_audio_path,
             line=line,
             target_duration_sec=task.get("original_duration_sec"),
-            clip_dir=clip_dir,
+            clip_dir=work_dir,
             state=state,
             dry_run=dry_run,
         )
+        # Log final locations, not the staging folder the takes are built in.
+        entry["output"] = rel(clip_dir / f"round_{rnd['round']}.wav")
+        if prior_audio_path:
+            entry["prior_audio"]["path"] = rel(clip_dir / Path(prior_audio_path).name)
         log.append(entry)
         if dry_run:
             print(json.dumps(entry, indent=2))
         else:
             # Rewrite the log after every round so a failure mid-clip still leaves a record.
-            (clip_dir / "generation_log.json").write_text(json.dumps(log, indent=2) + "\n")
+            (work_dir / "generation_log.json").write_text(json.dumps(log, indent=2) + "\n")
             print(
                 f"  {backend.model_id}/{clip_id} round {rnd['round']}: "
                 f"{entry['duration_sec']:.2f}s (target {entry['target_duration_sec']}s)"
             )
         prior_instructions.append(rnd["instruction"])
         prior_audio_path = wav_path
+    if not dry_run:
+        publish_clip(work_dir, clip_dir, len(task["rounds"]))
 
 
 def run_all_tasks(
@@ -546,14 +670,16 @@ def run_all_tasks(
             problems.append(str(exc))
         if len(task["rounds"]) != 3:
             print(f"warning: {task['clip_id']} has {len(task['rounds'])} rounds, spec expects 3", file=sys.stderr)
-    client = None if dry_run else httpx.Client(timeout=HTTP_TIMEOUT)
-    backends = [BACKENDS[m](client) for m in model_ids]
+    backends = [BACKENDS[m](None) for m in model_ids]
     for backend in backends:
         problems += backend.preflight(tasks)
         if not dry_run and not os.environ.get(backend.env_key):
             problems.append(f"{backend.model_id}: {backend.env_key} is not set")
     if problems:
         raise PipelineError("Preflight failed:\n  - " + "\n  - ".join(problems))
+    client = None if dry_run else httpx.Client(timeout=HTTP_TIMEOUT)
+    for backend in backends:
+        backend.client = client
 
     failures: list[str] = []
     try:
@@ -561,15 +687,20 @@ def run_all_tasks(
             print(f"== {backend.model_id}")
             for task in tasks:
                 clip_dir = output_dir / backend.model_id / task["clip_id"]
-                if not dry_run and not force and clip_is_complete(clip_dir, len(task["rounds"])):
-                    print(f"  {backend.model_id}/{task['clip_id']}: complete, skipping (use --force to redo)")
-                    continue
+                if not dry_run and not force:
+                    status = existing_clip_status(clip_dir, task, lines[task["clip_id"]])
+                    if status == "complete":
+                        print(f"  {backend.model_id}/{task['clip_id']}: complete, skipping (use --force to redo)")
+                        continue
+                    if status != "missing":
+                        print(f"  {backend.model_id}/{task['clip_id']}: regenerating ({status})")
                 try:
                     run_clip(backend, task, lines[task["clip_id"]], output_dir, dry_run=dry_run)
-                except (PipelineError, KeyError, ValueError, wave.Error) as exc:
-                    # One clip failing shouldn't stop the other models; report it loudly at the end.
-                    failures.append(f"{backend.model_id}/{task['clip_id']}: {exc}")
-                    print(f"  FAILED {backend.model_id}/{task['clip_id']}: {exc}", file=sys.stderr)
+                except Exception as exc:  # noqa: BLE001 - one clip failing must not stop the others
+                    # Report loudly at the end; the error type is kept so real bugs stay visible.
+                    msg = str(exc) if isinstance(exc, PipelineError) else f"{type(exc).__name__}: {exc}"
+                    failures.append(f"{backend.model_id}/{task['clip_id']}: {msg}")
+                    print(f"  FAILED {backend.model_id}/{task['clip_id']}: {msg}", file=sys.stderr)
     finally:
         if client:
             client.close()
