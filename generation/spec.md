@@ -53,6 +53,7 @@ locally, avoid CUDA/driver setup risk on a laptop):
   Parler-TTS — one open-source model is the ceiling given time left, and this is the
   highest-value one. If Step-Audio-EditX setup stalls on Modal after a reasonable number of
   tries, drop Tier 3 entirely rather than burning the rest of the session on it.
+  → built as `step-audio-editx` (`generation/modal_step_audio.py` + backend in `generate.py`).
 
 If using Vercel AI Gateway for any model: test with ONE throwaway call first whether its generic
 generateSpeech() actually passes through vendor-specific instruction/tag parameters, or silently
