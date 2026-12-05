@@ -16,11 +16,12 @@ Usage:
     python generation/generate.py --force             # regenerate clips that are already complete
 
 API keys come from the environment (or a repo-root .env): ELEVENLABS_API_KEY,
-OPENAI_API_KEY.
+OPENAI_API_KEY, and AI_GATEWAY_API_KEY for gemini-tts.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import io
 import json
 import os
@@ -550,11 +551,79 @@ class OpenAIMiniTTS(Backend):
         return Audio(resp.content, self.sample_rate), {}
 
 
+class GeminiTTSViaGateway(Backend):
+    """Google Gemini TTS through Vercel AI Gateway's speech REST endpoint.
+
+    Request shape from Vercel's text-to-speech docs (checked 2026-12-05): POST
+    /v4/ai/speech-model with the model in an `ai-model-id` header and {text, voice,
+    outputFormat, instructions} in the body; the response is {"audio": <base64>, "warnings": []}.
+    The docs list `instructions` for Google models (pace goes there too: Gemini has no `speed`)
+    but don't say the REST route forwards it. Unsupported options come back as warnings rather
+    than errors, so ANY warning fails the clip: a stripped `instructions` would otherwise give
+    Gemini an undirected take and an unfair comparison.
+    """
+
+    model_id = "gemini-tts"
+    env_key = "AI_GATEWAY_API_KEY"
+    url = "https://ai-gateway.vercel.sh/v4/ai/speech-model"
+    default_model = "google/gemini-3.8-flash-tts"  # override with GEMINI_TTS_MODEL
+    default_voice = "Kore"  # Google's default voice; override with GEMINI_TTS_VOICE
+    protocol_headers = {
+        "ai-gateway-protocol-version": "0.0.1",
+        "ai-speech-model-specification-version": "4",
+    }
+
+    def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        api_params = {
+            "endpoint": self.url,
+            "headers": {
+                **self.protocol_headers,
+                "ai-model-id": os.environ.get("GEMINI_TTS_MODEL", self.default_model),
+            },
+            "body": {
+                "text": req.line,
+                "voice": os.environ.get("GEMINI_TTS_VOICE", self.default_voice),
+                # Same direction text as OpenAI, so the two text-instructed models are comparable.
+                "instructions": compose_direction(
+                    req.prior_instructions, req.instruction, req.target_duration_sec
+                ),
+                "outputFormat": "wav",
+            },
+            "direction_channel": "instructions field via AI Gateway (full note history)",
+            "target_duration_sent": bool(req.target_duration_sec),
+        }
+        prior_audio = {
+            "path": req.prior_audio_path,
+            "used": False,
+            "how": "the gateway speech endpoint takes no reference audio; note history is sent in instructions",
+        }
+        return api_params, prior_audio
+
+    def call(self, req: RoundRequest, api_params: dict[str, Any]) -> tuple[Audio, dict[str, Any]]:
+        resp = post_with_retries(
+            self.client,
+            api_params["endpoint"],
+            headers={"Authorization": f"Bearer {self.api_key}", **api_params["headers"]},
+            json=api_params["body"],
+        )
+        data = resp.json()
+        warnings = data.get("warnings") or []
+        if warnings:
+            raise PipelineError(
+                "AI Gateway returned warnings, so part of the request may have been ignored "
+                f"(e.g. instructions stripped); refusing to keep this take: {json.dumps(warnings)[:500]}"
+            )
+        if not data.get("audio"):
+            raise PipelineError(f"AI Gateway returned no audio: {json.dumps(data)[:300]}")
+        return audio_from_wav_bytes(base64.b64decode(data["audio"])), {}
+
+
 BACKENDS: dict[str, type[Backend]] = {
-    b.model_id: b for b in (ElevenLabsV3, OpenAIMiniTTS)
+    b.model_id: b for b in (ElevenLabsV3, OpenAIMiniTTS, GeminiTTSViaGateway)
 }
 # Hume Octave was in Tier 1 but was dropped: no credits.
 TIER1 = ["eleven_v3", "gpt-4o-mini-tts"]
+TIER2 = ["gemini-tts"]  # spec: add once Tier 1 runs clean; run with --models ... gemini-tts
 
 
 # --------------------------------------------------------------------------------------
@@ -852,7 +921,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", default=str(DEFAULT_TASKS), help="path to tasks.json")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help="where outputs/<model_id>/... go")
-    parser.add_argument("--models", nargs="+", default=TIER1, help=f"model_ids to run (default: {' '.join(TIER1)})")
+    parser.add_argument(
+        "--models", nargs="+", default=TIER1,
+        help=f"model_ids to run (default: {' '.join(TIER1)}; also available: {' '.join(TIER2)})",
+    )
     parser.add_argument("--clips", nargs="+", help="only these clip_ids (default: all in tasks.json)")
     parser.add_argument("--dry-run", action="store_true", help="print what would be sent; no API calls, no files")
     parser.add_argument("--force", action="store_true", help="regenerate clips that already have all rounds")

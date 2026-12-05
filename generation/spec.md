@@ -43,6 +43,7 @@ Tier 1 — build and prove the pipeline on these first, native APIs, all directl
 
 Tier 2 — add only once Tier 1 runs clean end to end, same effort level as Tier 1:
 - Google Gemini TTS (style prompts in plain English; direct API or via Vercel AI Gateway, either is fine)
+  → built as `gemini-tts`, through Vercel AI Gateway (`google/gemini-3.8-flash-tts`).
 
 Tier 3 — exactly ONE stretch slot, highest narrative payoff, run on Modal's GPU credit (not
 locally, avoid CUDA/driver setup risk on a laptop):

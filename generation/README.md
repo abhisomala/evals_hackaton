@@ -9,11 +9,15 @@ python generation/generate.py                      # all Tier 1 models, every cl
 python generation/generate.py --dry-run            # print exactly what would be sent; no API calls
 python generation/generate.py --models eleven_v3 --clips cremad_01      # one model, one clip
 python generation/generate.py --force              # redo clips that are already complete
+python generation/generate.py --models eleven_v3 gpt-4o-mini-tts gemini-tts   # add Tier 2
 ```
 
+(Use `python3` if your machine has no `python` command.)
+
 API keys come from the environment or a repo-root `.env` (gitignored):
-`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`.
-Optional voice overrides: `ELEVENLABS_VOICE_ID`, `OPENAI_TTS_VOICE`.
+`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, and `AI_GATEWAY_API_KEY` (Vercel AI Gateway) for `gemini-tts`.
+Optional overrides: `ELEVENLABS_VOICE_ID`, `OPENAI_TTS_VOICE`, `GEMINI_TTS_VOICE`
+(default `Kore`), `GEMINI_TTS_MODEL` (default `google/gemini-3.8-flash-tts`).
 One voice per model is used for every clip and round.
 
 Before any API call the script checks that every clip has a spoken line, every ElevenLabs
@@ -33,7 +37,8 @@ outputs/<model_id>/<clip_id>/round_<n>.wav
 outputs/<model_id>/<clip_id>/generation_log.json
 ```
 
-model_ids: `eleven_v3`, `gpt-4o-mini-tts` (Hume Octave dropped: no credits). Person C's scorer reads this
+model_ids: `eleven_v3`, `gpt-4o-mini-tts` (Tier 1; Hume Octave dropped: no credits) and
+`gemini-tts` (Tier 2, through Vercel AI Gateway). Person C's scorer reads this
 pattern. WAVs are 16-bit mono; the sample rate is whatever the vendor returns (24 kHz for
 ElevenLabs and OpenAI).
 
@@ -47,6 +52,13 @@ the previous take was sent), `output`, `duration_sec` and `target_duration_sec`.
 |---|---|---|
 | `eleven_v3` | All notes so far, mapped to inline audio tags (`[lower, deeper voice] [projecting loudly] …`), `...` after a word for a pause, and `voice_settings.speed` for pace | No, the API takes no reference audio |
 | `gpt-4o-mini-tts` | All notes so far plus the target duration, in `instructions` | No, the API takes no reference audio |
+| `gemini-tts` | Same text as `gpt-4o-mini-tts`, in the gateway's `instructions` field | No, the gateway speech endpoint takes no reference audio |
+
+`gemini-tts` calls Gemini through Vercel AI Gateway's speech endpoint, not Google directly.
+The gateway reports options it didn't apply as `warnings` instead of failing, so any
+warning fails that clip: a stripped `instructions` would otherwise produce an undirected
+take. Make one real call (`--models gemini-tts --clips cremad_01`) and listen before the
+full run, to check the directions are followed and not read aloud.
 
 ElevenLabs has no free-text instruction field, so its notes are translated by the lexicons
 in `generate.py`, applied in order:
