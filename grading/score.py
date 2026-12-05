@@ -494,6 +494,8 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
             summary_path=None):
     results_path = results_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "results.csv")
     summary_path = summary_path or os.path.join(os.path.dirname(os.path.abspath(results_path)), "summary.csv")
+    if os.path.realpath(results_path) == os.path.realpath(summary_path):
+        raise GradingError(f"--results and --summary are the same file: {results_path}")
     with open(tasks_json_path) as f:
         tasks = json.load(f)["tasks"]
 
