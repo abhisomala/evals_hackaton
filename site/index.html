@@ -33,11 +33,6 @@
   .tldr { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 10px; padding: 1.1rem 1.4rem; margin: 2.5rem 0 1.5rem; }
   .tldr strong.label { font-family: system-ui, sans-serif; font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; display: block; margin-bottom: .3rem; color: var(--muted); }
 
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .9rem; margin: 1.5rem 0 1rem; }
-  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; }
-  .stat .v { font-size: 1.9rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
-  .stat .k { font-size: .82rem; color: var(--muted); margin-top: .3rem; line-height: 1.35; }
-  .stat.lock .v { color: var(--lock); } .stat.ret .v { color: var(--ret); }
 
   section { padding-top: 1rem; }
   h2 { font-size: 1.6rem; letter-spacing: -.01em; margin: 3rem 0 .8rem; padding-bottom: .4rem; border-bottom: 1px solid var(--line); }
@@ -109,12 +104,6 @@
     normalization regardless of instruction.
   </div>
 
-  <div class="stats">
-    <div class="stat"><div class="v">0.616</div><div class="k">Directability score, <code>eleven_v3</code>, rounds 2–3</div></div>
-    <div class="stat ret"><div class="v">0.756</div><div class="k">Retention, rounds 2–3</div></div>
-    <div class="stat lock"><div class="v">3.01</div><div class="k">Lip-sync confidence (LSE-C), all rounds</div></div>
-    <div class="stat"><div class="v">39 / 39</div><div class="k">Requested pauses detected by the grader</div></div>
-  </div>
 
   <section id="idea">
     <h2><span class="num">1</span>What happens on set</h2>
