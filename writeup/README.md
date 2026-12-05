@@ -4,14 +4,14 @@
 
 ## TL;DR
 
-Across 20 clips and 3 rounds of compounding director notes, `eleven_v3` keeps lip-sync lock tight (LSE-D 12.5 on generated audio vs. 12.8 on silence, close to the clean-audio reference) but follows new notes inconsistently: "louder" is dropped 5 of 6 times it's requested, evidence the model is applying its own loudness normalization regardless of instruction.
+Across 9 clips, each put through two independent 3-round note sequences (literal instructions and indirect director notes), every one of 4 models loses most of its lip-sync credit once timing drift is penalized: **`indextts2`** leads overall at a directability score of **0.498**, but all four models drift **8+ frames out of sync on 37-41 of every 54 takes**.
 
 ## 1. What happens on set
 
 A director gives an actor a note between takes: "same line, but angrier." The actor carries everything from the last take and layers the new note on top, hitting the same mark, line, and timing while holding three notes at once by round three. We test whether a TTS model can do the same.
 
 ![Pipeline: a generated take gets scored two ways, Retention against the note history, Lock against the original video's timing](../pipeline.png)
-*Figure 1. Each round's generated audio is scored for Retention (did it keep accumulating the right acoustic traits) and Lock (does it still sync to the original, untouched video). The two scores combine into a single Directability Score.*
+*Figure 1. Each clip runs two independent note sequences — literal and director — producing 6 takes, each scored for Retention (against the original clip) and Lock (against the original video's timing). The two scores combine into a single Directability Score.*
 
 ## 2. Related work
 
@@ -19,21 +19,13 @@ Prior work splits in two: dubbing/TTS evals (VoiceCodeBench, InstructTTSEval, mo
 
 ## 3. Task Design
 
-**Data.** 20 clips from CREMA-D: 3 actors, the 3 longest sentences, 3 emotions.
+**Data.** 9 clips from CREMA-D.
 
-**Task.** Each clip gets 3 rounds of director notes, and each round's instruction restates every prior note, so the model always has the full history in front of it rather than needing to recall something from an earlier call.
-
-| Round | Instruction given to the model |
-|---|---|
-| 1 | Base note (e.g. "say this angrier") |
-| 2 | Round 1's note, plus a new note (e.g. "...and also quieter") |
-| 3 | Round 1 + 2's notes, plus a new note (e.g. "...and also slower") |
+**Task.** Each clip gets two independent 3-round sequences: a **literal path** (explicit acoustic instructions, e.g. "speak quieter") and a **director path** (indirect notes, e.g. "give me more restraint"). Each round restates every prior note in its own path, so the model always has the full history in front of it. This produces 6 takes per clip — 3 literal, 3 director — each scored against the clip's original, pre-instruction audio.
 
 Timing is checked two ways: whether total duration matches the original, and whether a requested pause lands where it was asked for.
 
 **Lock.** Every generated take is muxed onto the *original, unedited* video and scored with SyncNet — this checks whether the new audio still fits mouth movements already filmed, not whether the model can generate video.
-
-**Literal vs. director notes.** Half the notes are literal ("speak louder"), half are director-style ("give me more energy"), scored on the same thresholds. Any gap between how models follow each style is reported as a finding, not built into the grader.
 
 ## 4. Models
 
@@ -50,19 +42,30 @@ ElevenLabs has no free-text instruction channel, so notes map to hand-written ru
 
 ## 5. Grader
 
-**Retention** — each round scored against the round before it: librosa acoustic features (pitch, energy, rate), SpeechBrain speaker-embedding similarity, and Whisper transcript WER (contraction-normalized) confirming the line wasn't rewritten while chasing the new note. Round 1 has no prior round, so its score is a fixed 1.0 baseline. Pauses are scored by measuring actual silence around the target word's boundary (raw Whisper gaps were too close to zero on 58/60 takes to use directly).
+**Retention** — each take scored against the clip's original audio: librosa acoustic features (pitch, energy, rate), SpeechBrain speaker-embedding similarity, and Whisper transcript WER (contraction-normalized) confirming the line wasn't rewritten while chasing the new note. Pauses are scored by measuring actual silence around the target word's boundary (raw Whisper gaps were too close to zero to use directly on this dataset).
 
-**Lock** — the generated audio is muxed onto the original video and scored with SyncNet (LSE-D/LSE-C), plus a continuous match against the original clip's duration.
+**Lock** — the generated audio is muxed onto the original video and scored with SyncNet (LSE-D/LSE-C/timing offset), plus a continuous match against the original clip's duration. **We penalize lock for timing drift**: SyncNet's confidence score is computed at its best-matching offset, not the take's actual delivered timing, so a take that drifted out of sync could otherwise still score as if it were locked.
 
-**Directability score** — the mean of `retention_score` and a normalized lock score: `lock_norm = clip((LSE-C - 0.82) / (5.04 - 0.82), 0, 1)`, anchored to silence's raw LSE-C (0.82) and a take matched to its own original soundtrack (5.04).
+**Directability score** — the mean of `retention_score` and a normalized, offset-penalized lock score:
+
+`lock_norm = clip((LSE-C - 0.82) / (5.04 - 0.82), 0, 1) × max(0, 1 - |offset| / 15)`
+
+Anchored to silence's raw LSE-C (0.82) and a take matched to its own original soundtrack (5.04); credit drops to zero once a take drifts 15+ frames (~0.6s) off the original timing.
 
 ## 6. Results
 
-Two-path run on `data/tasks.json`: 9 CREMA-D clips × 2 paths (literal / director) × 3 rounds = 54 takes per model, all four models complete (54/54). Means are over all three rounds; per-round numbers are in `grading/summary.csv`.
+**Directability score, final:**
+
+- **`indextts2` — 0.498** — highest overall, **37/54** takes drifted 8+ frames
+- **`step-audio-editx` — 0.419** — **38/54** takes drifted
+- **`eleven_v4` — 0.396** — **40/54** takes drifted
+- **`eleven_v3` — 0.385** — **41/54** takes drifted
+
+**By path** (54 takes per model, 27 per path; means over all three rounds, per-round numbers in `grading/summary.csv`):
 
 | Model | Path | Retention | Directability | LSE-C |
 |---|---|---|---|---|
-| `indextts2` | literal | 0.664 | 0.479 | 5.09 |
+| `indextts2` | literal | 0.665 | 0.479 | 5.09 |
 | `indextts2` | director | 0.683 | 0.516 | 4.71 |
 | `indextts2` | all | 0.674 | 0.498 | 4.90 |
 | `step-audio-editx` | literal | 0.643 | 0.390 | 3.23 |
@@ -75,15 +78,18 @@ Two-path run on `data/tasks.json`: 9 CREMA-D clips × 2 paths (literal / directo
 | `eleven_v3` | director | 0.632 | 0.381 | 2.94 |
 | `eleven_v3` | all | 0.635 | 0.385 | 2.93 |
 
-- **Lock offset:** 156 of 216 takes (72%) only sync after SyncNet shifts the audio 8+ frames against the picture, and 53 sit at the ±15-frame search limit. With the offset penalty (`lock_norm` scaled by `max(0, 1 - |offset|/15)`), lock credit, not retention, is what separates the models.
-- **Literal vs. director:** retention differs by under 0.04 between paths for every model. Director notes score slightly higher on directability for `indextts2` (0.516 vs 0.479), `step-audio-editx` (0.447 vs 0.390) and `eleven_v4` (0.399 vs 0.392); `eleven_v3` is the exception (0.381 vs 0.389).
-- **Ranking:** `indextts2` leads on directability (0.498) on the strength of lip-sync (LSE-C 4.90 vs 2.80-3.11 for the others); retention is close across all four (0.635-0.674).
+Across all four models, **156 of 216 takes** (72%) are 8+ frames off the original timing.
+
+**Findings:**
+- **Lip-sync drift, not retention, is the main failure mode.** 37-41 of every 54 takes (69-76%) land 8+ frames off the original timing once notes compound, across all four models and both note styles.
+- **Retention and word accuracy stay solid and nearly flat** regardless of model (retention ~0.63-0.67, same_words ~0.98-1.00): every model keeps the voice and the line right, they just drift out of sync with the footage underneath it.
+- **`indextts2`'s lead comes almost entirely from lip-sync confidence**, not retention — its LSE-C (4.90) is nearly double every other model's (2.8-3.1), consistent with it being the only model cloning the actual on-screen voice fresh each round rather than editing or using a stock voice.
 
 Directability here is not comparable to earlier tables: round 1 is now scored against the original clip instead of a fixed 1.0 baseline, and the lock offset penalty is applied.
 
 ## 7. Limitations
 
-- We apply no loudness normalization ourselves — the `louder` note's 5/6 failure rate is evidence of model/API-side normalization, not grader miscalibration.
+- Directability scores above use a lock formula that penalizes timing drift at the original best-match offset; an earlier, uncorrected version of this grader did not apply that penalty and reported notably higher (overstated) directability scores for the same takes.
 - Duration tolerance is a flat 0.5s (a percentage-based tolerance never beat this floor on clips this short); raised human re-reading pass rate from 45% to 70%.
 - Each round's instruction restates every prior note explicitly — this tests whether a model follows a compounding set of *explicit* instructions in one prompt, not unprompted cross-call memory (ElevenLabs' API is stateless per request, so that would be a different eval).
 
@@ -97,10 +103,10 @@ Directability here is not comparable to earlier tables: round 1 is now scored ag
 
 ```
 python generation/generate.py --tasks data/tasks.json --model eleven_v3 --out generation/outputs/
-python grading/score.py --generated generation/outputs/ --tasks data/tasks.json --out grading/results.csv
+python grading/score.py --generated generation/outputs/ --tasks data/tasks.json --out grading/results_eleven_v3.csv
 ```
 
-Outputs: `grading/results.csv` (per-take scores), `grading/summary.csv` (per-model aggregates), `data/spec.md` (schema).
+Run once per model (`eleven_v3`, `eleven_v4`, `step-audio-editx`, `indextts2`). Outputs: `grading/results_<model>.csv` (per-take scores), `grading/summary.csv` (per-model, per-path aggregates), `data/spec.md` (schema).
 
 ## Data sources and licenses
 
