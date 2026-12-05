@@ -1,0 +1,108 @@
+[
+  {
+    "round": 1,
+    "instruction": "Pitch it a bit lower. Same volume and pace.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[lower, deeper voice] I think I have a doctor's appointment",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_13/round_1.wav",
+    "duration_sec": 2.88,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T19:35:26+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Project more, like they're across the room. Keep the lower pitch.",
+    "prior_instructions": [
+      "Pitch it a bit lower. Same volume and pace."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[lower, deeper voice] [projecting loudly] I think I have a doctor's appointment",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_13/round_1.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_13/round_2.wav",
+    "duration_sec": 2.48,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T19:35:28+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Add a short pause after 'think'. Still finish on time. Keep the lower pitch and the extra volume.",
+    "prior_instructions": [
+      "Pitch it a bit lower. Same volume and pace.",
+      "Project more, like they're across the room. Keep the lower pitch."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[lower, deeper voice] [projecting loudly] I think... I have a doctor's appointment",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "think"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_13/round_2.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_13/round_3.wav",
+    "duration_sec": 3.68,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T19:35:29+00:00"
+  }
+]
