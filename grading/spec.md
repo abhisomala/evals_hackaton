@@ -1,0 +1,59 @@
+# Spec — Person C: Grading Pipeline
+
+## Goal
+Score every generated round on two pillars — Retention and Lock — and produce a final
+results table across all clips, all rounds, all models tested.
+
+## Inputs
+- `generation/outputs/<clip_id>/round_<n>.wav` (from Person B)
+- `data/clips/<clip_id>.mp4` (original locked video, from Person A)
+- `data/tasks.json` (expected_retained_traits / expected_new_traits per round)
+
+## Build this
+`grading/score.py` with roughly this shape:
+
+```python
+def score_retention(wav_path: str, round_num: int, expected_retained: list[str],
+                     expected_new: list[str], prior_wav_paths: list[str]) -> float:
+    """
+    Checks whether acoustic/embedding traits from prior rounds persist in this round's
+    audio, and whether this round's new trait is present.
+    - librosa: pitch/F0 (pyin), RMS energy, speaking rate, compared across rounds
+    - SpeechBrain ECAPA-TDNN: speaker/emotion embedding cosine similarity between this
+      round's audio and prior rounds', to check nothing got overwritten
+    Returns a 0-1 retention score (or a dict of sub-scores if that's cleaner to defend
+    in the writeup — prefer dict, collapse to one number only for the summary table).
+    """
+
+def score_lock(wav_path: str, video_path: str, original_duration_sec: float) -> dict:
+    """
+    - SyncNet LSE-D / LSE-C between wav_path and video_path
+    - duration_match: abs(actual_wav_duration - original_duration_sec)
+    Returns {"lse_d": ..., "lse_c": ..., "duration_match": ...}
+    """
+
+def run_all(tasks_json_path: str, outputs_dir: str, clips_dir: str) -> None:
+    """
+    Iterates every clip/round, calls score_retention + score_lock, writes results.csv.
+    """
+```
+
+Build and test this against dummy/silent wav files first so you're not blocked waiting on
+Person B's real ElevenLabs output — swap in real files from generation/outputs/ once they exist.
+
+## Output contract
+`grading/results.csv` with exactly these columns:
+`clip_id,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,notes`
+
+## Acceptance criteria
+- [ ] Scorer runs end-to-end with one command: `python grading/score.py`
+- [ ] Produces one row per clip per round (3 rows per clip minimum)
+- [ ] Retention score for round 1 is a baseline (nothing to retain yet) — don't penalize it
+      for "missing" prior traits, flag it as round 1 in notes
+- [ ] Lock scores (LSE-D/LSE-C/duration_match) computed against the ORIGINAL video every
+      round, not against round 1's output — this is the whole point of the eval
+- [ ] Script fails loudly (not silently) if an expected wav file is missing, so gaps in
+      Person B's output are visible immediately
+
+## Do not touch
+data/, generation/, writeup/ (read generation/outputs/ and data/, never write to either)
