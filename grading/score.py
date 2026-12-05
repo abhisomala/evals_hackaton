@@ -709,6 +709,9 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                   for t in r["expected_retained_traits"] + r["expected_new_traits"]}
         if SAME_WORDS_TRAIT in tagged and not task_script(task):
             missing.append(f"tasks.json script for {task['clip_id']} (needed for same_words)")
+    n_takes = len(model_ids) * sum(len(t["rounds"]) for t in tasks)
+    if missing_takes and len(set(missing_takes)) >= n_takes:
+        raise GradingError(f"no takes found for {', '.join(model_ids)} under {outputs_dir}")
     if missing_takes and skip_missing:
         logger.warning("skipping %d missing takes (--skip-missing)", len(missing_takes))
     else:
