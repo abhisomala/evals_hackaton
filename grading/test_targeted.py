@@ -112,9 +112,14 @@ def main():
          "new_trait=0 (pause fails, louder fails)",
          lambda r: (f"new_trait={r['new_trait']} | {r['notes'][0]}", r["new_trait"] == 0.0))
     case("directability_score",
-         lambda: [score.directability(0.6, c) for c in (0.5, score.LOCK_LSE_C_FLOOR, 2.9275, 9.0)],
+         lambda: [score.directability(0.6, c, 0) for c in (0.5, score.LOCK_LSE_C_FLOOR, 2.9275, 9.0)],
          "[0.3, 0.3, 0.55, 0.8] (lock_norm 0, 0, 0.5, 1)",
          lambda r: (str([round(x, 3) for x in r]), [round(x, 3) for x in r] == [0.3, 0.3, 0.55, 0.8]))
+    case("directability_score offset penalty",
+         lambda: [score.lock_norm(9.0, o) for o in (0, 3, -3, 12, 15, -15, 20)],
+         "[1.0, 0.8, 0.8, 0.2, 0.0, 0.0, 0.0]",
+         lambda r: (str([round(x, 3) for x in r]),
+                    [round(x, 3) for x in r] == [1.0, 0.8, 0.8, 0.2, 0.0, 0.0, 0.0]))
     tags = ([score.SAME_WORDS_TRAIT, score.FITS_DURATION_TRAIT, "louder"], ["lower_pitch"])
     case("silent take vs flawed spoken take",
          lambda: (ret(silent, 2, *tags, [louder], script=SCRIPT, duration_match=0.0,

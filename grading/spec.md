@@ -46,6 +46,12 @@ Person B's real ElevenLabs output — swap in real files from generation/outputs
 `grading/results.csv` with exactly these columns:
 `model_id,clip_id,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,directability_score,notes`
 
+`directability_score = (retention_score + lock_norm) / 2`, where
+`lock_norm = clip((lipsync_lse_c - 0.8191) / (5.0359 - 0.8191), 0, 1) * offset_penalty` and
+`offset_penalty = max(0, 1 - |SyncNet AV offset in frames| / 15)`: linear, full lip-sync credit
+at 0 frames of offset and none at 15 frames or more. 0.8191 and 5.0359 are the mean LSE-C of
+silence and of each clip's own soundtrack in the reference run.
+
 ## Acceptance criteria
 - [ ] Scorer runs end-to-end with one command: `python grading/score.py`
 - [ ] Produces one row per model_id per clip per round (at least 2 models x 3 rounds per clip)

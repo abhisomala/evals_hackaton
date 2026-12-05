@@ -74,11 +74,17 @@ Whisper model: `WHISPER_MODEL` (default `base.en`). `make_placeholders.py` also 
   AV offset (frames) goes in notes.
 - **duration_match**: `abs(wav_duration - original_duration_sec)` in seconds (0 = perfect).
 - **directability_score** (0-1, headline): `(retention_score + lock_norm) / 2`, with
-  `lock_norm = clip((lipsync_lse_c - 0.8191) / (5.0359 - 0.8191), 0, 1)`.
+  `lock_norm = clip((lipsync_lse_c - 0.8191) / (5.0359 - 0.8191), 0, 1) * offset_penalty` and
+  `offset_penalty = max(0, 1 - |av_offset| / 15)` (`av_offset` in frames at 25 fps).
   - 0.8191 is the mean LSE-C of digital silence on the 20 real clips and 5.0359 is the mean
     LSE-C of each clip's own soundtrack (both from `reference/summary.csv`). So `lock_norm` 0 means
     "no better lip-sync than silence" and 1 means "as locked as the original recording";
-    values outside that range are clipped. `lock_norm` is written to notes on every row.
+    values outside that range are clipped.
+  - **Offset penalty:** LSE-C is SyncNet's confidence at its best-matching audio shift, not at
+    the timing the take was delivered with. Without the penalty a take whose best match is
+    0.5 s away still earns lip-sync credit. The penalty is linear: full credit at 0 frames,
+    none at 15 frames or more (0.6 s, the edge of SyncNet's +-15 frame search window).
+    `offset_penalty` and the resulting `lock_norm` are written to notes on every row.
   - LSE-C is used rather than LSE-D because it separates speech from silence far better on this
     footage (reference table below).
   - Round 1's `retention_score` is the fixed 1.0 baseline, so its `directability_score` is
@@ -111,9 +117,9 @@ clips; scoring them gives the ceiling and floor to read real model scores agains
 
 | stand-in | LSE-D (lower = better) | LSE-C (higher = better) | duration_match | same_words | fits | directability (rounds 2-3) |
 |---|---|---|---|---|---|---|
-| `original_audio` (the clip's own sound) | 8.56 (6.8-10.3) | 5.04 (2.9-7.7) | 0.01 s | 0.988 | 100% | 0.800 |
-| `other_actor` (same line, another actor, untouched) | 11.60 (9.7-14.8) | 2.94 (1.4-5.8) | 0.36 s | 1.000 | 70% | 0.592 |
-| `silence` | 12.77 (11.0-15.5) | 0.82 (0.2-1.5) | 0.00 s | 0.000 | 100% | 0.112 |
+| `original_audio` (the clip's own sound) | 8.56 (6.8-10.3) | 5.04 (2.9-7.7) | 0.01 s | 0.988 | 100% | 0.790 |
+| `other_actor` (same line, another actor, untouched) | 11.60 (9.7-14.8) | 2.94 (1.4-5.8) | 0.36 s | 1.000 | 70% | 0.435 |
+| `silence` | 12.77 (11.0-15.5) | 0.82 (0.2-1.5) | 0.00 s | 0.000 | 100% | 0.104 |
 
 What this showed:
 - SyncNet found exactly one face track on all 20 real clips with `--min_track 25` and the stock
@@ -122,14 +128,16 @@ What this showed:
   but unsynced human dub is close to silence on LSE-D (11.6 vs 12.8). Expect real TTS takes
   near 11-13; LSE-C (2.9 vs 0.8) separates "speech that roughly fits" from "nothing" better.
 - `av_offset` is +-0-1 frames for the true audio and anywhere in +-15 for the other two, so it is
-  only meaningful when LSE-C is high.
+  only meaningful when LSE-C is high. This is what the directability offset penalty uses: the
+  true audio keeps 93-100% of its lip-sync credit (13 clips at 0 frames, 7 at 1 frame), while
+  the unsynced human dub drops from 0.592 to 0.435 directability.
 - Whisper `base.en` got 19/20 real recordings exactly; on cremad_16 it dropped the leading
   "We'll" (heard "Stop in a couple of minutes"; with contractions expanded that is 2 of 8
   words, WER 0.25).
 - Trait checks are not meaningful here: all three rounds are the same audio, so every new-trait
   and pause check fails by construction (39 of 39 pause checks fail on each spoken stand-in,
   measured pause at most 0.01 s). The stand-ins bound Lock, not Retention, so `original_audio`
-  directability is 0.80 rather than 1.0. Silence is 0.11, not 0, because its retention is 0.2
+  directability is 0.79 rather than 1.0. Silence is 0.10, not 0, because its retention is 0.2
   (it "fits" the duration) and per-row LSE-C above the 0.82 mean is not clipped.
 
 ### Duration tolerance: why `max(0.5 s, 15%)`
@@ -152,22 +160,44 @@ in notes, and left out of each model's `all` retention mean so it cannot inflate
 property of the benchmark, not a gap in the scorer. Round 1 is still fully scored on Lock
 (LSE-D, LSE-C, duration_match), `same_words` and `fits_original_duration`.
 
-## `eleven_v3` (60 takes, `results.csv` / `summary.csv`)
-Exit 0, 60 rows, one face track per clip, no silent or missing takes. Only one model folder
-exists so far.
+## Real models: `eleven_v3` and `eleven_v4` (120 takes, `results.csv` / `summary.csv`)
+Exit 0, 120 rows, one face track per clip, no silent or missing takes.
 
-| round | retention | LSE-D | LSE-C | duration_match | same_words | fits | directability |
-|---|---|---|---|---|---|---|---|
-| 1 | 1.00 (baseline) | 12.13 | 3.31 | 0.76 s | 0.994 | 40% | 0.789 (Lock only) |
-| 2 | 0.724 | 12.50 | 3.08 | 0.57 s | 0.994 | 35% | 0.622 |
-| 3 | 0.788 | 12.96 | 2.63 | 0.38 s | 1.000 | 70% | 0.609 |
-| all | 0.756 (rounds 2-3) | 12.53 | 3.01 | 0.57 s | 0.996 | 48% | 0.616 (rounds 2-3) |
+**Task file:** both models were generated from the 20-clip `data/tasks.json` at commit
+`291ba6c` (clip ids `cremad_01` .. `cremad_20`), and these results are scored against that
+revision (`--tasks`). The `tasks.json` now on `main` has 18 tasks with new clip ids
+(`cremad_01_literal`, ...) and no generated audio yet, so a plain `python grading/score.py`
+exits 1 listing the missing wavs until the takes are regenerated.
+
+| model | round | retention | LSE-D | LSE-C | duration_match | same_words | fits | directability |
+|---|---|---|---|---|---|---|---|---|
+| `eleven_v3` | 1 | 1.00 (baseline) | 12.13 | 3.31 | 0.76 s | 0.994 | 40% | 0.594 (Lock only) |
+| `eleven_v3` | 2 | 0.724 | 12.50 | 3.08 | 0.57 s | 0.994 | 35% | 0.450 |
+| `eleven_v3` | 3 | 0.788 | 12.96 | 2.63 | 0.38 s | 1.000 | 70% | 0.467 |
+| `eleven_v3` | all | 0.756 (rounds 2-3) | 12.53 | 3.01 | 0.57 s | 0.996 | 48% | 0.459 (rounds 2-3) |
+| `eleven_v4` | 1 | 1.00 (baseline) | 12.71 | 2.55 | 0.42 s | 1.000 | 80% | 0.613 (Lock only) |
+| `eleven_v4` | 2 | 0.748 | 12.56 | 2.70 | 0.48 s | 1.000 | 65% | 0.465 |
+| `eleven_v4` | 3 | 0.746 | 12.77 | 2.47 | 0.32 s | 1.000 | 75% | 0.444 |
+| `eleven_v4` | all | 0.747 (rounds 2-3) | 12.68 | 2.57 | 0.40 s | 1.000 | 73% | 0.455 (rounds 2-3) |
+
+**Cross-model reading:** the two models are close on the headline (0.459 vs 0.455) and differ
+in how they get there.
+- `eleven_v4` fits the clip length far more often (73% vs 48%) and never changes a word.
+- `eleven_v3` has higher LSE-C (3.01 vs 2.57) and passes every pause check (39/39); `eleven_v4`
+  fails 8 of its 39.
+- `eleven_v3` retention rises from round 2 to 3 (0.724 -> 0.788); `eleven_v4` is flat
+  (0.748 -> 0.746).
+- **Offset penalty:** neither model is lip-synced. SyncNet's best match is 8 or more frames
+  from the delivered timing on 43/60 `eleven_v3` and 34/60 `eleven_v4` takes, so mean
+  `lock_norm` is 0.17 and 0.18. Before the penalty `eleven_v3` directability was 0.616; the
+  drop to 0.459 is the lip-sync credit those shifted matches used to earn.
+
+The per-trait detail below is for `eleven_v3`.
 
 Read against the reference table above:
 - **Lock:** LSE-D 12.5 is at the silence floor (12.8) and LSE-C 3.0 matches an unsynced human dub
   (2.9); `av_offset` is scattered over +-15 frames. The takes are speech that is not lip-synced,
-  as expected for TTS that never sees the video. LSE-C drops each round (3.31 -> 3.08 -> 2.63),
-  which is what pulls directability down from round 2 to 3 while retention rises.
+  as expected for TTS that never sees the video. LSE-C drops each round (3.31 -> 3.08 -> 2.63).
 - **Duration:** 46 of 60 takes are shorter than the clip (round 1 mean 2.02 s vs 2.75 s). This is
   the model: ElevenLabs is not sent a target duration (see `generation/README.md`). 29 of 60 fit
   the tolerance, against 70% for human re-readings.

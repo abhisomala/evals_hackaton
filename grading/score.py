@@ -48,20 +48,30 @@ RESULT_COLUMNS = [
 ]
 
 # directability_score = mean(retention_score, lock_norm), where
-# lock_norm = clip((lipsync_lse_c - FLOOR) / (CEIL - FLOOR), 0, 1).
+# lock_norm = clip((lipsync_lse_c - FLOOR) / (CEIL - FLOOR), 0, 1) * offset_penalty and
+# offset_penalty = max(0, 1 - |av_offset_frames| / LOCK_OFFSET_ZERO_FRAMES).
 # FLOOR / CEIL are the mean LSE-C of digital silence / of each clip's own soundtrack on the
 # 20 real clips (grading/reference/summary.csv), so 0 = "no better than silence" and
 # 1 = "as locked as the original recording".
+# LSE-C is SyncNet's confidence at its best-matching shift, not at the delivered timing, so
+# the penalty removes credit linearly as that shift grows: none at 0 frames, all of it at 15
+# frames (0.6 s at 25 fps, the edge of SyncNet's search window).
 LOCK_LSE_C_FLOOR = 0.8191
 LOCK_LSE_C_CEIL = 5.0359
+LOCK_OFFSET_ZERO_FRAMES = 15
 
 
-def lock_norm(lse_c):
-    return float(np.clip((lse_c - LOCK_LSE_C_FLOOR) / (LOCK_LSE_C_CEIL - LOCK_LSE_C_FLOOR), 0, 1))
+def offset_penalty(av_offset_frames):
+    return max(0.0, 1.0 - abs(av_offset_frames) / LOCK_OFFSET_ZERO_FRAMES)
 
 
-def directability(retention_score, lse_c):
-    return (retention_score + lock_norm(lse_c)) / 2.0
+def lock_norm(lse_c, av_offset_frames):
+    base = float(np.clip((lse_c - LOCK_LSE_C_FLOOR) / (LOCK_LSE_C_CEIL - LOCK_LSE_C_FLOOR), 0, 1))
+    return base * offset_penalty(av_offset_frames)
+
+
+def directability(retention_score, lse_c, av_offset_frames):
+    return (retention_score + lock_norm(lse_c, av_offset_frames)) / 2.0
 
 # Trait tag -> list of (acoustic feature, expected direction). +1 = increases, -1 = decreases.
 TRAIT_FEATURES = {
@@ -665,8 +675,11 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                                           None if first_has_pause or n == rounds[0]["round"]
                                           else wav_path_for(outputs_dir, model_id, clip_id,
                                                             rounds[0]["round"])))
-                direct = directability(ret["retention_score"], lock["lse_c"])
-                notes = ret["notes"] + lock["notes"] + [f"lock_norm={lock_norm(lock['lse_c']):.4f}"]
+                offset = lock["av_offset_frames"]
+                direct = directability(ret["retention_score"], lock["lse_c"], offset)
+                notes = ret["notes"] + lock["notes"] + [
+                    f"offset_penalty={offset_penalty(offset):.4f}",
+                    f"lock_norm={lock_norm(lock['lse_c'], offset):.4f}"]
                 if n > 1:
                     notes.append("sub: " + " ".join(
                         f"{k}={_fmt(ret[k]) or 'n/a'}" for k in SUB_SCORES))
