@@ -8,6 +8,7 @@
   :root {
     --bg: #faf9f6; --card: #ffffff; --ink: #1c1b19; --muted: #5f5c55; --line: #e4e1da;
     --lock: #0f766e; --ret: #c2410c; --lit: #2563eb; --dir: #7e22ce; --code: #f1efe9;
+  --c-ret: #c2410c; --c-lock: #0d9488;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -60,13 +61,18 @@
   .pillar.ret { border-top-color: var(--ret); } .pillar.ret h3 { color: var(--ret); }
   .pillar.dir { border-top-color: var(--ink); }
 
-  .bars { margin: 1.2rem 0 .5rem; }
-  .bar-row { display: grid; grid-template-columns: 90px 1fr 56px; align-items: center; gap: .8rem; margin: .45rem 0; font-family: system-ui, sans-serif; font-size: .88rem; }
-  .bar-track { background: #eeebe4; border-radius: 6px; height: 22px; overflow: hidden; }
-  .bar-fill { height: 100%; background: var(--ink); border-radius: 6px; }
-  .bar-fill.r1 { background: #a8a49a; }
-  .bar-row .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 
+  .chart { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.3rem 1rem; margin: 1.5rem 0; }
+  .chart h3 { margin: 0 0 .2rem; }
+  .chart-sub { font-family: system-ui, sans-serif; font-size: .86rem; color: var(--muted); margin: 0 0 .7rem; line-height: 1.45; }
+  .chart svg { display: block; overflow: visible; }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-family: system-ui, sans-serif; font-size: .8rem; color: var(--ink); margin-bottom: .6rem; }
+  .legend span { display: inline-flex; align-items: center; gap: .4rem; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .legend i.dot { border-radius: 50%; background: var(--ink); }
+  .legend i.ring { border-radius: 50%; border: 2px solid var(--muted); background: #fff; width: 8px; height: 8px; }
+  .tip { position: fixed; pointer-events: none; opacity: 0; z-index: 20; background: var(--ink); color: #fff; font: 12px/1.5 system-ui, sans-serif; padding: .45rem .65rem; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); transition: opacity .08s; }
+  .tip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
   ul.findings { padding-left: 1.2rem; }
   ul.findings li { margin: .5rem 0; }
   .pill { display: inline-block; font-size: .72rem; font-weight: 600; padding: .1rem .5rem; border-radius: 999px; background: #fdecd8; color: #9a3412; vertical-align: middle; }
@@ -216,9 +222,9 @@
   <section id="results">
     <h2><span class="num">5</span>Results</h2>
     <p>All four models, 54 takes each, ranked by directability. "Before penalty" is the same score without the
-    offset factor.</p>
+    timing-drift factor.</p>
     <div class="wrap"><table>
-      <thead><tr><th>Model</th><th class="n">Directability</th><th class="n">Before penalty</th><th class="n">Retention</th><th class="n">LSE-C ↑</th><th class="n">Takes off by ≥ 8 frames</th></tr></thead>
+      <thead><tr><th>Model</th><th class="n">Directability</th><th class="n">Before penalty</th><th class="n">Retention</th><th class="n">LSE-C ↑</th><th class="n">Drift ≥ 8 fr.</th></tr></thead>
       <tbody>
         <tr class="total"><td><code>indextts2</code></td><td class="n">0.498</td><td class="n">0.717</td><td class="n">0.674</td><td class="n">4.90</td><td class="n">37 / 54</td></tr>
         <tr><td><code>step-audio-editx</code></td><td class="n">0.419</td><td class="n">0.587</td><td class="n">0.661</td><td class="n">3.11</td><td class="n">38 / 54</td></tr>
@@ -227,36 +233,51 @@
       </tbody>
     </table></div>
 
-    <h3>Directability by model</h3>
-    <div class="bars">
-      <div class="bar-row"><span>indextts2</span><div class="bar-track"><div class="bar-fill" style="width:49.8%"></div></div><span class="val">0.498</span></div>
-      <div class="bar-row"><span>step-audio</span><div class="bar-track"><div class="bar-fill r1" style="width:41.9%"></div></div><span class="val">0.419</span></div>
-      <div class="bar-row"><span>eleven_v4</span><div class="bar-track"><div class="bar-fill r1" style="width:39.6%"></div></div><span class="val">0.396</span></div>
-      <div class="bar-row"><span>eleven_v3</span><div class="bar-track"><div class="bar-fill r1" style="width:38.5%"></div></div><span class="val">0.385</span></div>
+    <div class="chart">
+      <h3>Where the score comes from</h3>
+      <p class="chart-sub">Directability is the mean of these two bars. Retention is nearly flat across models; the gap is lock.</p>
+      <div class="legend"><span><i style="background:var(--c-ret)"></i>Retention</span><span><i style="background:var(--c-lock)"></i>Lock (drift-penalized)</span></div>
+      <div id="chart-pillars"></div>
     </div>
-    <p class="caption">Scale 0 to 1. A perfect score means every note was kept and the take syncs like the original recording.</p>
 
-    <h3>Literal vs. director notes</h3>
-    <div class="wrap"><table>
-      <thead><tr><th>Model</th><th class="n">Literal</th><th class="n">Director</th></tr></thead>
-      <tbody>
-        <tr><td><code>indextts2</code></td><td class="n">0.479</td><td class="n">0.516</td></tr>
-        <tr><td><code>step-audio-editx</code></td><td class="n">0.390</td><td class="n">0.447</td></tr>
-        <tr><td><code>eleven_v4</code></td><td class="n">0.392</td><td class="n">0.399</td></tr>
-        <tr><td><code>eleven_v3</code></td><td class="n">0.389</td><td class="n">0.381</td></tr>
-      </tbody>
-    </table></div>
+    <div class="chart">
+      <h3>How far each take drifts out of sync</h3>
+      <p class="chart-sub"><strong>156 of 216 takes (72%)</strong> only line up with the mouth after shifting the audio 8+ frames. 15 frames is SyncNet's search limit and earns zero lock credit.</p>
+      <div class="legend" id="legend-drift"></div>
+      <div id="chart-drift"></div>
+    </div>
+
+    <div class="chart">
+      <h3>What the drift penalty costs</h3>
+      <p class="chart-sub">Each model's directability without and with the timing-drift penalty.</p>
+      <div class="legend"><span><i class="ring"></i>Before penalty</span><span><i class="dot"></i>Final</span></div>
+      <div id="chart-penalty"></div>
+    </div>
+
+    <div class="chart">
+      <h3>Directability as notes compound</h3>
+      <p class="chart-sub">Mean directability per round, literal and director tracks combined (18 takes per point).</p>
+      <div class="legend" id="legend-rounds"></div>
+      <div id="chart-rounds"></div>
+    </div>
+
+    <div class="chart">
+      <h3>Literal vs. director notes</h3>
+      <p class="chart-sub">Every model lands within a few hundredths on both styles of note.</p>
+      <div class="legend"><span><i class="ring"></i>Literal</span><span><i class="dot"></i>Director</span></div>
+      <div id="chart-style"></div>
+    </div>
 
     <h3>Findings</h3>
     <ul class="findings">
-      <li><strong>IndexTTS2 leads on both pillars.</strong> It has the highest retention (0.674) and the highest lip-sync
-      confidence (LSE-C 4.90, against 5.04 for the original soundtrack).</li>
-      <li><strong>Most takes are out of sync.</strong> Across all four models, 37 to 41 of 54 takes only match the mouth after a
-      shift of 8 or more frames. Penalizing that offset lowers every model's score by 0.16 to 0.22.</li>
-      <li><strong>ElevenLabs v3 and v4 are effectively tied</strong> (0.385 vs. 0.396) on byte-identical requests, and both
-      rank last.</li>
-      <li><strong>Director notes don't hurt.</strong> No model scores worse on director notes than on literal ones by more than
-      0.01. <code>indextts2</code> and <code>step-audio-editx</code> score higher on director notes.</li>
+      <li><strong>Lip-sync drift, not retention, is the main failure mode.</strong> Retention stays between 0.63 and 0.67
+      for every model; the gap between models is almost entirely lock.</li>
+      <li><strong>IndexTTS2 leads on lip-sync.</strong> Its LSE-C of 4.90 is close to the original soundtrack's 5.04, against
+      2.8 to 3.1 for the rest, consistent with it being the only model that clones the on-screen voice fresh each round.</li>
+      <li><strong>Most takes drift.</strong> 156 of 216 takes (72%) are off by 8+ frames. Penalizing that drift lowers every
+      model's score by 0.16 to 0.22.</li>
+      <li><strong>ElevenLabs v3 and v4 are effectively tied</strong> (0.385 vs. 0.396) on byte-identical requests.</li>
+      <li><strong>Note style barely matters.</strong> Literal and director notes land within a few points of each other for every model.</li>
     </ul>
   </section>
 
@@ -289,5 +310,182 @@ python grading/score.py --generated generation/outputs/ --tasks data/tasks.json 
     <strong>Stack:</strong> ElevenLabs, Step-Audio-EditX, IndexTTS2, SpeechBrain ECAPA-TDNN, SyncNet, librosa, Whisper, Modal.
   </footer>
 </main>
+<script>
+(function () {
+  var M = [
+    { id: "indextts2",        c: "#257de0", dir: 0.498, pre: 0.717, ret: 0.674, lock: 0.321, rounds: [0.533, 0.527, 0.433], lit: 0.479, dirn: 0.516, bins: [3, 14, 21, 16] },
+    { id: "step-audio-editx", c: "#f47230", dir: 0.419, pre: 0.587, ret: 0.661, lock: 0.176, rounds: [0.407, 0.392, 0.457], lit: 0.390, dirn: 0.447, bins: [6, 10, 16, 22] },
+    { id: "eleven_v4",        c: "#00b894", dir: 0.396, pre: 0.555, ret: 0.643, lock: 0.148, rounds: [0.428, 0.356, 0.403], lit: 0.392, dirn: 0.399, bins: [4, 10, 12, 28] },
+    { id: "eleven_v3",        c: "#f2a600", dir: 0.385, pre: 0.562, ret: 0.635, lock: 0.135, rounds: [0.339, 0.409, 0.408], lit: 0.389, dirn: 0.381, bins: [4, 9, 9, 32] }
+  ];
+  var NS = "http://www.w3.org/2000/svg", W = 760, LABEL = 140, RIGHT = 60;
+  var css = getComputedStyle(document.documentElement);
+  var INK = css.getPropertyValue("--ink").trim(), MUTED = css.getPropertyValue("--muted").trim();
+  var RET = css.getPropertyValue("--c-ret").trim(), LOCK = css.getPropertyValue("--c-lock").trim();
+  var GRID = "#e9e6df", FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function text(parent, x, y, s, o) {
+    o = o || {};
+    var t = el("text", { x: x, y: y, "font-family": FONT, "font-size": o.size || 13, fill: o.fill || INK,
+      "text-anchor": o.anchor || "start", "dominant-baseline": "middle", "font-weight": o.weight || 400 }, parent);
+    t.textContent = s;
+    return t;
+  }
+  function svg(id, h) {
+    var s = el("svg", { viewBox: "0 0 " + W + " " + h, width: "100%", role: "img" });
+    document.getElementById(id).appendChild(s);
+    return s;
+  }
+  function f3(v) { return v.toFixed(3); }
+  function tip(node, html) { node.setAttribute("data-tip", html); node.style.cursor = "default"; }
+  function xAxis(s, x, y0, y1, ticks, fmt) {
+    ticks.forEach(function (t) {
+      el("line", { x1: x(t), x2: x(t), y1: y0, y2: y1, stroke: GRID, "stroke-width": 1 }, s);
+      text(s, x(t), y1 + 12, fmt ? fmt(t) : t, { size: 11, fill: MUTED, anchor: "middle" });
+    });
+  }
+  // bar with 4px rounded data end, square at the baseline
+  function hbar(s, x0, y, w, h, fill) {
+    var r = Math.min(4, w / 2, h / 2);
+    var d = "M" + x0 + "," + y + "H" + (x0 + w - r) + "Q" + (x0 + w) + "," + y + " " + (x0 + w) + "," + (y + r) +
+            "V" + (y + h - r) + "Q" + (x0 + w) + "," + (y + h) + " " + (x0 + w - r) + "," + (y + h) + "H" + x0 + "Z";
+    return el("path", { d: d, fill: fill }, s);
+  }
+
+  // 1. Retention vs lock per model
+  (function () {
+    var rowH = 52, top = 8, h = top + M.length * rowH + 22, s = svg("chart-pillars", h);
+    var x = function (v) { return LABEL + v * (W - LABEL - RIGHT); };
+    xAxis(s, x, top, h - 22, [0, 0.25, 0.5, 0.75, 1], function (t) { return t.toFixed(2); });
+    M.forEach(function (m, i) {
+      var y = top + i * rowH + 8;
+      text(s, 0, y + 15, m.id, { size: 13, weight: 600 });
+      text(s, 0, y + 31, "directability " + f3(m.dir), { size: 11, fill: MUTED });
+      [[m.ret, RET, "Retention"], [m.lock, LOCK, "Lock"]].forEach(function (b, j) {
+        var by = y + j * 18, g = el("g", {}, s);
+        hbar(g, x(0), by, x(b[0]) - x(0), 16, b[1]);
+        el("rect", { x: x(0), y: by - 1, width: W - LABEL - RIGHT, height: 18, fill: "transparent" }, g);
+        text(g, x(b[0]) + 6, by + 8, b[0].toFixed(2), { size: 12 });
+        tip(g, "<b>" + m.id + "</b><br>" + b[2] + ": " + f3(b[0]) + "<br>Directability: " + f3(m.dir));
+      });
+    });
+  })();
+
+  // 2. Drift distribution, 100% stacked
+  (function () {
+    var BINS = ["0–3 frames", "4–7 frames", "8–11 frames", "12–15 frames"];
+    var RAMP = ["#fde3d2", "#f6ad80", "#e06a35", "#9a3412"];
+    var TXT = [INK, INK, "#fff", "#fff"];
+    var lg = document.getElementById("legend-drift");
+    BINS.forEach(function (b, i) { lg.insertAdjacentHTML("beforeend", '<span><i style="background:' + RAMP[i] + '"></i>' + b + "</span>"); });
+    var rowH = 38, top = 4, h = top + M.length * rowH + 22, s = svg("chart-drift", h);
+    var x = function (v) { return LABEL + v * (W - LABEL - RIGHT); };
+    xAxis(s, x, top, h - 22, [0, 0.25, 0.5, 0.75, 1], function (t) { return Math.round(t * 100) + "%"; });
+    M.forEach(function (m, i) {
+      var y = top + i * rowH + 6, acc = 0, n = 54;
+      text(s, 0, y + 12, m.id, { size: 13, weight: 600 });
+      m.bins.forEach(function (c, j) {
+        var x0 = x(acc / n), w = x((acc + c) / n) - x0 - (j < 3 ? 2 : 0), g = el("g", {}, s);
+        el("rect", { x: x0, y: y, width: Math.max(w, 0), height: 24, fill: RAMP[j], rx: j === 3 ? 4 : 0 }, g);
+        if (j === 3) el("rect", { x: x0, y: y, width: Math.min(6, w), height: 24, fill: RAMP[j] }, g);
+        if (w > 22) text(g, x0 + w / 2, y + 12, c, { size: 12, fill: TXT[j], anchor: "middle", weight: 600 });
+        tip(g, "<b>" + m.id + "</b><br>" + BINS[j] + ": " + c + " of 54 takes (" + Math.round(c / n * 100) + "%)");
+        acc += c;
+      });
+      var bad = m.bins[2] + m.bins[3];
+      text(s, W - RIGHT + 8, y + 12, bad + "/54", { size: 12, fill: MUTED });
+    });
+  })();
+
+  // 3. Penalty dumbbell
+  (function () {
+    var rowH = 36, top = 6, h = top + M.length * rowH + 22, s = svg("chart-penalty", h);
+    var lo = 0.3, hi = 0.8, x = function (v) { return LABEL + (v - lo) / (hi - lo) * (W - LABEL - RIGHT); };
+    xAxis(s, x, top, h - 22, [0.3, 0.4, 0.5, 0.6, 0.7, 0.8], function (t) { return t.toFixed(1); });
+    M.forEach(function (m, i) {
+      var y = top + i * rowH + 16, g = el("g", {}, s);
+      text(g, 0, y, m.id, { size: 13, weight: 600 });
+      el("rect", { x: LABEL, y: y - 14, width: W - LABEL - RIGHT, height: 28, fill: "transparent" }, g);
+      el("line", { x1: x(m.dir), x2: x(m.pre), y1: y, y2: y, stroke: "#c9c5bb", "stroke-width": 2 }, g);
+      el("circle", { cx: x(m.pre), cy: y, r: 5.5, fill: "#fff", stroke: MUTED, "stroke-width": 2 }, g);
+      el("circle", { cx: x(m.dir), cy: y, r: 6, fill: INK, stroke: "#fff", "stroke-width": 2 }, g);
+      text(g, x(m.dir) - 12, y, f3(m.dir), { size: 12, anchor: "end", weight: 600 });
+      text(g, x(m.pre) + 12, y, f3(m.pre), { size: 12, fill: MUTED });
+      tip(g, "<b>" + m.id + "</b><br>Before penalty: " + f3(m.pre) + "<br>Final: " + f3(m.dir) + "<br>Cost: −" + f3(m.pre - m.dir));
+    });
+  })();
+
+  // 4. Directability across rounds (line)
+  (function () {
+    var lg = document.getElementById("legend-rounds");
+    M.forEach(function (m) { lg.insertAdjacentHTML("beforeend", '<span><i style="background:' + m.c + '"></i>' + m.id + "</span>"); });
+    var h = 300, padL = 50, padR = 150, top = 16, bot = 36, s = svg("chart-rounds", h);
+    var lo = 0.3, hi = 0.6;
+    var x = function (r) { return padL + r * (W - padL - padR) / 2; };
+    var y = function (v) { return top + (hi - v) / (hi - lo) * (h - top - bot); };
+    [0.3, 0.4, 0.5, 0.6].forEach(function (t) {
+      el("line", { x1: padL, x2: W - padR, y1: y(t), y2: y(t), stroke: GRID }, s);
+      text(s, padL - 8, y(t), t.toFixed(1), { size: 11, fill: MUTED, anchor: "end" });
+    });
+    [0, 1, 2].forEach(function (r) { text(s, x(r), h - bot + 18, "Round " + (r + 1), { size: 12, fill: MUTED, anchor: "middle" }); });
+    var cross = el("line", { y1: top, y2: h - bot, stroke: MUTED, "stroke-width": 1, "stroke-dasharray": "3 3", opacity: 0 }, s);
+    M.forEach(function (m) {
+      el("polyline", { points: m.rounds.map(function (v, r) { return x(r) + "," + y(v); }).join(" "), fill: "none", stroke: m.c, "stroke-width": 2, "stroke-linejoin": "round" }, s);
+      m.rounds.forEach(function (v, r) { el("circle", { cx: x(r), cy: y(v), r: 4.5, fill: m.c, stroke: "#fff", "stroke-width": 2 }, s); });
+    });
+    // direct end labels, nudged apart
+    var ends = M.map(function (m) { return { m: m, y: y(m.rounds[2]) }; }).sort(function (a, b) { return a.y - b.y; });
+    for (var i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+    ends.forEach(function (e) {
+      el("rect", { x: x(2) + 10, y: e.y - 4, width: 8, height: 8, rx: 2, fill: e.m.c }, s);
+      text(s, x(2) + 24, e.y, e.m.id + "  " + e.m.rounds[2].toFixed(3), { size: 12 });
+    });
+    [0, 1, 2].forEach(function (r) {
+      var hit = el("rect", { x: x(r) - (W - padL - padR) / 4, y: top, width: (W - padL - padR) / 2, height: h - top - bot, fill: "transparent" }, s);
+      tip(hit, "<b>Round " + (r + 1) + "</b><br>" + M.slice().sort(function (a, b) { return b.rounds[r] - a.rounds[r]; })
+        .map(function (m) { return '<span class="sw" style="background:' + m.c + '"></span>' + m.id + ": " + f3(m.rounds[r]); }).join("<br>"));
+      hit.addEventListener("mouseenter", function () { cross.setAttribute("x1", x(r)); cross.setAttribute("x2", x(r)); cross.setAttribute("opacity", 1); });
+      hit.addEventListener("mouseleave", function () { cross.setAttribute("opacity", 0); });
+    });
+  })();
+
+  // 5. Literal vs director dot plot
+  (function () {
+    var rowH = 36, top = 6, h = top + M.length * rowH + 22, s = svg("chart-style", h);
+    var lo = 0.35, hi = 0.55, x = function (v) { return LABEL + (v - lo) / (hi - lo) * (W - LABEL - RIGHT); };
+    xAxis(s, x, top, h - 22, [0.35, 0.40, 0.45, 0.50, 0.55], function (t) { return t.toFixed(2); });
+    M.forEach(function (m, i) {
+      var y = top + i * rowH + 16, g = el("g", {}, s);
+      text(g, 0, y, m.id, { size: 13, weight: 600 });
+      el("rect", { x: LABEL, y: y - 14, width: W - LABEL - RIGHT, height: 28, fill: "transparent" }, g);
+      el("line", { x1: x(m.lit), x2: x(m.dirn), y1: y, y2: y, stroke: "#c9c5bb", "stroke-width": 2 }, g);
+      el("circle", { cx: x(m.lit), cy: y, r: 5.5, fill: "#fff", stroke: MUTED, "stroke-width": 2 }, g);
+      el("circle", { cx: x(m.dirn), cy: y, r: 6, fill: INK, stroke: "#fff", "stroke-width": 2 }, g);
+      tip(g, "<b>" + m.id + "</b><br>Literal: " + f3(m.lit) + "<br>Director: " + f3(m.dirn) + "<br>Gap: " + (m.dirn - m.lit >= 0 ? "+" : "−") + f3(Math.abs(m.dirn - m.lit)));
+    });
+  })();
+
+  // shared tooltip
+  var t = document.createElement("div");
+  t.className = "tip"; document.body.appendChild(t);
+  document.addEventListener("mousemove", function (e) {
+    var n = e.target.closest && e.target.closest("[data-tip]");
+    if (!n) { t.style.opacity = 0; return; }
+    t.innerHTML = n.getAttribute("data-tip"); t.style.opacity = 1;
+    var r = t.getBoundingClientRect(), px = e.clientX + 14, py = e.clientY + 14;
+    if (px + r.width > innerWidth - 8) px = e.clientX - r.width - 14;
+    if (py + r.height > innerHeight - 8) py = e.clientY - r.height - 14;
+    t.style.left = px + "px"; t.style.top = py + "px";
+  });
+  addEventListener("scroll", function () { t.style.opacity = 0; }, { passive: true });
+  document.addEventListener("mouseleave", function () { t.style.opacity = 0; });
+})();
+</script>
 </body>
 </html>

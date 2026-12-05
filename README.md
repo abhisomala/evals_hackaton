@@ -19,6 +19,13 @@ If a studio wants to put AI dubbing into a real pipeline, "sounds right once" is
 
 CREMA-D clips carried through rounds of compounding director notes, each take scored on whether it kept every prior instruction (Retention) and whether it still locks to the original, unedited footage (Lock). Full task design, grader methodology, and results are in [writeup/README.md](writeup/README.md).
 
+## Reproducibility
+
+python generation/generate.py --tasks data/tasks.json --model eleven_v3 --out generation/outputs/
+python grading/score.py --generated generation/outputs/ --tasks data/tasks.json --out grading/results_eleven_v3.csv
+
+Run once per model. Outputs: `grading/results_<model>.csv`, `grading/summary.csv`, `data/spec.md`.
+
 ## Data sources
 - RAVDESS (CC BY-NC-SA)
 - CREMA-D (ODbL v1.0)
