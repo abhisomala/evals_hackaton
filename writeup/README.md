@@ -37,7 +37,28 @@ A director gives an actor a note between takes: "same line, but angrier." The ac
 
 **Expected outcomes.** [unchanged]
 
-## 4. Grader
+## 4. Models
+
+We ran four models: two commercial text-to-speech APIs and two open-source models hosted on Modal GPUs. They differ in two ways that matter for this task: **how a director's note can reach them**, and **whose voice they speak in**.
+
+| Model | Type | How notes reach it | Voice | Sees the previous take? |
+|---|---|---|---|---|
+| `eleven_v3` (ElevenLabs) | Commercial TTS API | Inline audio tags, a speed setting and `...` pauses, translated from each note | One stock ElevenLabs voice for every clip | No |
+| `eleven_v4` (ElevenLabs) | Commercial TTS API | Identical to `eleven_v3` | Same stock voice | No |
+| `step-audio-editx` (StepFun) | Open-source audio *editor*, on Modal | Fixed edit labels (emotion, style, speed), for the newest note only | The actor's own recording, edited | Yes: each round edits the last |
+| `indextts2` (bilibili IndexTTS2) | Open-source zero-shot TTS, on Modal | All notes so far as free text (`emo_text`), turned into 8 emotion scores | Cloned from the actor's original audio | No |
+
+**`eleven_v3` and `eleven_v4`.** ElevenLabs has no free-text instruction field, so notes are translated into its controls with hand-written rules: pitch and volume become audio tags (`[lower, deeper voice]`, `[projecting loudly]`), a pause becomes `...` after the named word, and pace becomes `voice_settings.speed`. Every round sends all notes so far, and a later note replaces an earlier one it contradicts ("quieter" then "louder"). Both versions get byte-identical requests, so any difference between them is the model. The target duration cannot be sent.
+
+**`step-audio-editx`.** Step-Audio-EditX is the closest prior work to this benchmark, run as a baseline. It edits existing audio rather than synthesizing from scratch: round 1 edits the actor's original recording, and each later round edits the previous take. A round applies only what its newest note adds, so keeping earlier notes is entirely up to the model. It accepts only fixed labels and has no pitch, volume or pause control, so notes map to the closest label: louder becomes the `loudly` style, quieter `whisper`, lower pitch `deeply`, higher pitch the `surprised` emotion (a weak proxy), and a pause re-voices the line with `...` after the word. Code is pinned to a fixed commit; it runs on an L40S.
+
+**`indextts2`.** IndexTTS2 is zero-shot TTS: every round, it is given the actor's original recording and says the line in a copy of that voice, so, like Step-Audio-EditX (and unlike ElevenLabs' stock voice), it sounds like the person on screen. Besides the line, its only written input is `emo_text`, where we put all notes so far. It does not follow that text directly: a bundled language model first reduces it to 8 emotion scores (happy, angry, sad, afraid, disgusted, melancholic, surprised, calm), and only those scores shape the speech. Pitch, volume, pause and timing notes have no channel of their own, and only count if they shift those emotion scores. We log the scores for every take. Code and weights are pinned, generation is seeded, and it runs on an L40S.
+
+**Literal vs. director notes.** Only `indextts2` receives the director notes themselves. ElevenLabs and Step-Audio-EditX have no free-text input, and sending a scene note as an ElevenLabs tag got it read aloud (a 2.8 s line came out as long as 12 s). So for those three models, the pipeline interprets each director note as the trait it targets ("The music in the car is blasting" becomes "Louder."), and both tracks reach them as the same controls. Their director-track scores measure whether they *execute* a note, not whether they *understand* one; only `indextts2`'s measure interpretation.
+
+**What no model can be told.** None of the four accepts a target duration, so "fit the original timing" is never sent as a control. Lock scores measure how close each model lands on its own.
+
+## 5. Grader
 
 **Retention.** Each round is scored against the round immediately before it, using librosa acoustic features (pitch, energy, rate) plus a SpeechBrain ECAPA-TDNN speaker-embedding similarity, and a Whisper transcript check (`same_words`, word-error rate with contraction normalization, e.g. "it's" vs. "it is" no longer counts as a miss) that confirms the model didn't quietly rewrite the line while chasing the new note. Round 1 has no prior round to compare against, so its `retention_score` is fixed at 1.0 as a baseline, not an earned score. `duration_fit` checks the take's total length against the original clip within a tolerance.
 
@@ -47,7 +68,7 @@ A director gives an actor a note between takes: "same line, but angrier." The ac
 
 **Directability score.** A single headline number, the mean of `retention_score` and a normalized lock score, `lock_norm = clip((LSE-C - 0.82) / (5.04 - 0.82), 0, 1)`. The anchors come from the reference run: 0.82 is silence's raw LSE-C, 5.04 is the average LSE-C of a take matched to its own original soundtrack.
 
-## 5. Results
+## 6. Results
 
 | | Retention | LSE-C | Fits-duration rate | Directability |
 |---|---|---|---|---|
@@ -63,7 +84,7 @@ Findings:
 
 Single-model caveat: results above are `eleven_v3` only; cross-model comparison pending additional runs.
 
-## 6. Limitations
+## 7. Limitations
 
 - We don't apply any loudness normalization ourselves; the `louder` note's 5/6 failure rate is evidence the model (or ElevenLabs' API) is normalizing output loudness regardless of instruction, not evidence our grader is miscalibrated.
 - `note_style` (literal vs. director) is tracked in the task data and reported as a post-hoc comparison, but the grader does not apply a different threshold for either style.
@@ -73,13 +94,13 @@ Single-model caveat: results above are `eleven_v3` only; cross-model comparison 
 - This is a single-model result (`eleven_v3`); we have not yet compared against a second model.
 - Each round's instruction explicitly restates every prior note. This eval tests whether a model can follow a compounding set of *explicit* instructions in a single prompt, not whether it can recall notes it was never given in the current call. ElevenLabs' TTS API is stateless per request, so testing unprompted cross-call memory isn't meaningful here; that would be a different eval, built on a session-based model. Audio MultiChallenge and Meeseeks test multi-turn instruction-following the same way, via explicit context, not raw recall.
 
-## 7. Future Work
+## 8. Future Work
 
 - Open-ended notes (no fixed vocabulary of traits)
 - More rounds, and reversal notes ("undo the slower, keep the quieter")
 - More actors and languages
 
-## 8. Reproducibility
+## 9. Reproducibility
 
 ```
 python generation/generate.py --tasks data/tasks.json --model eleven_v3 --out generation/outputs/
