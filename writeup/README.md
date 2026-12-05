@@ -49,7 +49,7 @@ A director gives an actor a note between takes: "same line, but angrier." The ac
 
 ## 5. Results
 
-**Status (2026-12-05 17:18 EST):** `eleven_v3` complete (54/54); `eleven_v4` complete (54/54); `step-audio-editx` partial (16/54); `indextts2` complete (54/54).
+**Status (2026-12-05 17:22 EST):** `eleven_v3` complete (54/54); `eleven_v4` complete (54/54); `step-audio-editx` complete (54/54); `indextts2` complete (54/54).
 
 Two-path run on `data/tasks.json` (9 CREMA-D clips × literal/director paths × 3 rounds = 54 takes per model). Every take is scored against the clip's original audio (retention) and the original video (Lock), so round 1 is scored too, unlike the single-path table it replaces. Means are over all scored rounds; per-round numbers are in `grading/summary.csv`.
 
@@ -61,9 +61,9 @@ Two-path run on `data/tasks.json` (9 CREMA-D clips × literal/director paths × 
 | `eleven_v4` | literal | 27/27 | 0.634 | 0.552 | 2.83 | 1.00 | 0.56 |
 | `eleven_v4` | director | 27/27 | 0.653 | 0.557 | 2.78 | 1.00 | 0.59 |
 | `eleven_v4` | all | 54/54 | 0.643 | 0.555 | 2.80 | 1.00 | 0.57 |
-| `step-audio-editx` (partial) | literal | 9/27 | 0.665 | 0.578 | 2.92 | 0.99 | 0.56 |
-| `step-audio-editx` (partial) | director | 7/27 | 0.651 | 0.605 | 3.30 | 0.93 | 0.29 |
-| `step-audio-editx` (partial) | all | 16/54 | 0.659 | 0.590 | 3.09 | 0.96 | 0.44 |
+| `step-audio-editx` | literal | 27/27 | 0.643 | 0.592 | 3.23 | 0.99 | 0.56 |
+| `step-audio-editx` | director | 27/27 | 0.679 | 0.583 | 3.00 | 0.97 | 0.52 |
+| `step-audio-editx` | all | 54/54 | 0.661 | 0.587 | 3.11 | 0.98 | 0.54 |
 | `indextts2` | literal | 27/27 | 0.665 | 0.719 | 5.09 | 1.00 | 0.70 |
 | `indextts2` | director | 27/27 | 0.683 | 0.714 | 4.71 | 1.00 | 0.67 |
 | `indextts2` | all | 54/54 | 0.674 | 0.717 | 4.90 | 1.00 | 0.69 |
