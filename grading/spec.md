@@ -44,7 +44,7 @@ Person B's real ElevenLabs output — swap in real files from generation/outputs
 
 ## Output contract
 `grading/results.csv` with exactly these columns:
-`model_id,clip_id,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,notes`
+`model_id,clip_id,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,directability_score,notes`
 
 ## Acceptance criteria
 - [ ] Scorer runs end-to-end with one command: `python grading/score.py`

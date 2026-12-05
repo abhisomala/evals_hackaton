@@ -1,5 +1,5 @@
-model_id,round,n_rows,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,same_words,fits_duration_rate
-eleven_v3,1,20,1.0000,12.1290,3.3099,0.7610,0.9929,0.0500
-eleven_v3,2,20,0.6503,12.5032,3.0815,0.5680,0.9929,0.2000
-eleven_v3,3,20,0.6863,12.9559,2.6325,0.3780,0.9857,0.4500
-eleven_v3,all,60,0.6683,12.5294,3.0080,0.5690,0.9905,0.2333
+model_id,round,n_rows,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,same_words,fits_duration_rate,directability_score
+eleven_v3,1,20,1.0000,12.1290,3.3099,0.7610,0.9938,0.4000,0.7885
+eleven_v3,2,20,0.7244,12.5032,3.0815,0.5680,0.9938,0.3500,0.6222
+eleven_v3,3,20,0.7880,12.9559,2.6325,0.3780,1.0000,0.7000,0.6090
+eleven_v3,all,60,0.7562,12.5294,3.0080,0.5690,0.9958,0.4833,0.6156
