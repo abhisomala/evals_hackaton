@@ -84,6 +84,40 @@ def note_style(task: dict) -> str:
     return task.get("track") or task["rounds"][0].get("note_style") or "literal"
 
 
+# Director notes are scene descriptions ("The music in the car is blasting"). Models with no
+# free-text input (ElevenLabs, Step-Audio-EditX) can't take them, and ElevenLabs reads them
+# aloud if sent as tags, so for those models the pipeline does the interpreting: each director
+# round's expected trait (tasks.json `expected_new_traits`) becomes the plain note below,
+# which then goes through the same lexicons as the literal track. Their director-track scores
+# therefore measure execution, not interpretation; the writeup must say so.
+DIRECTOR_TRAIT_NOTES = {
+    "lower_pitch": "Lower your pitch.",
+    "higher_pitch": "Raise your pitch.",
+    "louder": "Louder.",
+    "quieter": "Quieter.",
+}
+
+
+def trait_note(trait: str) -> str:
+    if trait.startswith("pause_after_"):
+        return f"Pause after '{trait.removeprefix('pause_after_')}'."
+    if trait not in DIRECTOR_TRAIT_NOTES:
+        raise PipelineError(f"no plain note for director trait {trait!r}: add it to DIRECTOR_TRAIT_NOTES")
+    return DIRECTOR_TRAIT_NOTES[trait]
+
+
+def interpreted_note(rnd: dict) -> str:
+    """A director round's note as the plain note its expected trait stands for."""
+    return " ".join(trait_note(t) for t in rnd["expected_new_traits"])
+
+
+def interpreted_task(task: dict) -> dict:
+    """A director task with each round's note replaced by its interpreted plain note."""
+    if note_style(task) != "director":
+        return task
+    return {**task, "rounds": [{**r, "note_only": interpreted_note(r)} for r in task["rounds"]]}
+
+
 def compose_direction(prior: list[str], current: str, target_duration_sec: float | None) -> str:
     """Plain-English direction for models that take free-text instructions (OpenAI).
 
@@ -422,6 +456,9 @@ class RoundRequest:
     state: dict[str, Any] = field(default_factory=dict)  # backend-specific carry-over between rounds
     source_file: str | None = None  # the clip's original video (tasks.json source_file), repo-relative
     note_style: str = "literal"  # "director": scene notes the model must interpret itself
+    # Director clips, for backends with interprets_director_notes: every note so far, as the
+    # plain notes the pipeline interpreted them as (None otherwise).
+    interpreted_notes: list[str] | None = None
 
 
 @dataclass
@@ -462,9 +499,17 @@ class Backend:
         """Problems that would make this backend fail; checked before any API call."""
         return []
 
+    # True for models with no free-text input: on director clips they get the pipeline's
+    # interpretation of each note (DIRECTOR_TRAIT_NOTES) instead of the scene note itself.
+    interprets_director_notes = False
+
     def skip_reason(self, task: dict) -> str | None:
         """Why this model doesn't run this clip at all (None: it does)."""
         return None
+
+    def notes_for(self, req: RoundRequest) -> list[str]:
+        """Every note so far, as this model should act on them."""
+        return req.interpreted_notes or (req.prior_instructions + [req.instruction])
 
     def run(self, req: RoundRequest, dry_run: bool) -> RoundResult:
         api_params, prior_audio = self.build(req)
@@ -478,6 +523,7 @@ class Backend:
 class ElevenLabsV3(Backend):
     model_id = "eleven_v3"
     env_key = "ELEVENLABS_API_KEY"
+    interprets_director_notes = True  # no free-text input; scene-note tags get read aloud
     url = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
     # Premade voice, available on every account. Override with ELEVENLABS_VOICE_ID.
     default_voice_id = "JBFqnCBsd6RMkjVDRZzb"
@@ -488,9 +534,7 @@ class ElevenLabsV3(Backend):
 
     def preflight(self, tasks: list[dict]) -> list[str]:
         problems = []
-        for task in tasks:
-            if note_style(task) == "director":
-                continue  # sent verbatim as free-form tags; no lexicon involved
+        for task in map(interpreted_task, tasks):
             controls = ElevenControls()
             for rnd in task["rounds"]:
                 where = f"{self.model_id}: {task['clip_id']} round {rnd['round']}"
@@ -513,9 +557,8 @@ class ElevenLabsV3(Backend):
         return problems
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-        if req.note_style == "director":
-            return self.build_director(req)
-        c = notes_to_controls(req.prior_instructions + [req.instruction])
+        notes = self.notes_for(req)
+        c = notes_to_controls(notes)
         tags, dropped, pauses = c.tags, c.dropped, c.pauses
         text = " ".join([f"[{t}]" for t in tags] + [insert_pauses(req.line, pauses)])
         voice_settings: dict[str, Any] = {"stability": self.stability}
@@ -532,36 +575,8 @@ class ElevenLabsV3(Backend):
             },
             "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
             "tags_dropped_by_later_notes": dropped,
+            **({"director_notes_interpreted_as": notes} if req.interpreted_notes else {}),
             "pauses_after": pauses,
-            "target_duration_sent": False,
-        }
-        prior_audio = {
-            "path": req.prior_audio_path,
-            "used": False,
-            "how": f"{self.model_id} text-to-speech takes no reference audio; note history is sent as tags",
-        }
-        return api_params, prior_audio
-
-    def build_director(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Director-track notes, sent verbatim as free-form audio tags.
-
-        Scene notes ("The music in the car is blasting") are the model's to interpret, so no
-        lexicon translates them: each note so far becomes one tag, in order, before the line.
-        v3 tags are open-ended descriptions rather than a fixed list, but long ones may be
-        ignored or read aloud; listen to a take before trusting the scores.
-        """
-        notes = req.prior_instructions + [req.instruction]
-        tags = [f"[{n.strip().rstrip('.!')}]" for n in notes]
-        voice_id = os.environ.get("ELEVENLABS_VOICE_ID", self.default_voice_id)
-        api_params = {
-            "endpoint": self.url.format(voice_id=voice_id),
-            "query": {"output_format": self.output_format},
-            "body": {
-                "text": " ".join(tags + [req.line]),
-                "model_id": self.model_id,
-                "voice_settings": {"stability": self.stability},
-            },
-            "direction_channel": "director notes verbatim as free-form audio tags (cumulative)",
             "target_duration_sent": False,
         }
         prior_audio = {
@@ -781,6 +796,7 @@ class StepAudioEditXOnModal(Backend):
     """
 
     model_id = "step-audio-editx"
+    interprets_director_notes = True  # fixed edit labels only
     env_key = ""  # Modal authenticates with its own token (~/.modal.toml), not an env var
 
     def credential_problem(self) -> str | None:
@@ -788,15 +804,10 @@ class StepAudioEditXOnModal(Backend):
 
         return modal_deploy_problem(self.model_id, APP_NAME, CLASS_NAME, "modal_step_audio.py")
 
-    def skip_reason(self, task: dict) -> str | None:
-        if note_style(task) == "director":
-            return "director notes need free-text direction; Step-Audio-EditX only takes fixed labels"
-        return None
-
     def preflight(self, tasks: list[dict]) -> list[str]:
         problems = ElevenLabsV3(None).preflight(tasks)  # same note lexicons
         problems = [p.replace("eleven_v3:", f"{self.model_id}:", 1) for p in problems]
-        for task in tasks:
+        for task in map(interpreted_task, tasks):
             src = task.get("source_file")
             if not src or not (REPO_ROOT / src).exists():
                 problems.append(f"{self.model_id}: {task['clip_id']}: source video not found: {src!r}")
@@ -814,7 +825,8 @@ class StepAudioEditXOnModal(Backend):
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
         from step_audio_config import APP_NAME, CLASS_NAME, GPU, REPO_COMMIT  # no `modal` needed
 
-        plan = step_audio_round_plan(req.line, req.prior_instructions, req.instruction)
+        notes = self.notes_for(req)
+        plan = step_audio_round_plan(req.line, notes[:-1], notes[-1])
         first = req.round_num == 1
         api_params = {
             "endpoint": f"modal://{APP_NAME}/{CLASS_NAME}.run",
@@ -824,6 +836,7 @@ class StepAudioEditXOnModal(Backend):
             "prompt_text": plan["prompt_text"],
             "ops": plan["ops"],
             "unexpressed": plan["unexpressed"],
+            **({"director_notes_interpreted_as": notes} if req.interpreted_notes else {}),
             "direction_channel": "edit labels for the newest note only, applied to the previous take",
             "target_duration_sent": False,
         }
@@ -1023,6 +1036,7 @@ def generate_round(
     dry_run: bool = False,
     source_file: str | None = None,
     note_style: str = "literal",
+    interpreted_notes: list[str] | None = None,
 ) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """Generate one round for one model and clip.
 
@@ -1040,6 +1054,7 @@ def generate_round(
         state=state,
         source_file=source_file,
         note_style=note_style,
+        interpreted_notes=interpreted_notes,
     )
     result = backend.run(req, dry_run)
     wav_path = clip_dir / f"round_{round_num}.wav"
@@ -1064,6 +1079,13 @@ def generate_round(
     return str(wav_path), entry, result.state
 
 
+def backend_interpreted_notes(backend: Backend, task: dict, round_num: int) -> list[str] | None:
+    """Interpreted notes up to round_num, if this backend gets them for this task."""
+    if not backend.interprets_director_notes or note_style(task) != "director":
+        return None
+    return [interpreted_note(r) for r in task["rounds"] if r["round"] <= round_num]
+
+
 def planned_api_params(backend: Backend, task: dict, line: str) -> list[dict[str, Any]]:
     """The api_params each round would send right now, JSON-normalised for comparison."""
     params, prior = [], []
@@ -1073,6 +1095,7 @@ def planned_api_params(backend: Backend, task: dict, line: str) -> list[dict[str
             prior_instructions=list(prior), prior_audio_path=None,
             target_duration_sec=task.get("original_duration_sec"),
             source_file=task.get("source_file"), note_style=note_style(task),
+            interpreted_notes=backend_interpreted_notes(backend, task, rnd["round"]),
         )
         params.append(json.loads(json.dumps(backend.build(req)[0])))
         prior.append(round_note(rnd))
@@ -1177,6 +1200,7 @@ def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_r
             target_duration_sec=task.get("original_duration_sec"),
             source_file=task.get("source_file"),
             note_style=note_style(task),
+            interpreted_notes=backend_interpreted_notes(backend, task, rnd["round"]),
             clip_dir=work_dir,
             state=state,
             dry_run=dry_run,

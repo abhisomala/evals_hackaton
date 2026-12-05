@@ -102,12 +102,14 @@ Each round's `instruction` there holds every note so far; the pipeline uses `not
 newest note) and keeps the history itself, so no note is sent twice.
 
 - Free-text models (`gpt-4o-mini-tts`, `gemini-tts`, `indextts2`) get both tracks the same way.
-- `eleven_v3` / `eleven_v4`: literal notes go through the lexicons below. Director notes are
-  sent verbatim, one free-form audio tag per note (`[The music in the car is blasting] …`),
-  so ElevenLabs does its own interpreting. v3 tags are open-ended, but long ones may be
-  ignored or spoken aloud; listen before trusting those scores.
-- `step-audio-editx` runs only the literal clips: it takes fixed labels, so a director
-  note would need our code to do the interpreting.
+- `eleven_v3` / `eleven_v4` and `step-audio-editx` have no free-text input, so on director
+  clips **the pipeline does the interpreting**: each round's expected trait
+  (`expected_new_traits`) becomes a plain note (`DIRECTOR_TRAIT_NOTES`: "Louder.",
+  "Pause after 'stop'.", …) that goes through the same lexicons as the literal track. The
+  scene note is still logged as `instruction`; what it was turned into is in
+  `api_params.director_notes_interpreted_as`. Their director scores therefore measure
+  execution, not interpretation; say so in the writeup. (Sending the scene notes as
+  free-form v3 tags was tried: ElevenLabs read them aloud.)
 
 ElevenLabs has no free-text instruction field, so its literal notes are translated by the
 lexicons in `generate.py`, applied in order:
