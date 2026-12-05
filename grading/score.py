@@ -41,6 +41,7 @@ ECAPA_SAVEDIR = os.environ.get(
 
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base.en")
 
+DEFAULT_CLIPS_DIR = os.path.join(REPO_ROOT, "data", "clips")
 RESULT_COLUMNS = [
     "model_id", "clip_id", "round", "retention_score",
     "lipsync_lse_d", "lipsync_lse_c", "duration_match", "notes",
@@ -435,18 +436,72 @@ def _fmt(x):
     return "" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.4f}"
 
 
+def video_path_for(clips_dir, task):
+    """Original video = the task's `source_file` (relative to the repo root). With an
+    explicit --clips-dir the same file name is looked up there instead. Tasks without a
+    `source_file` fall back to <clips_dir>/<clip_id>.mp4."""
+    src = task.get("source_file")
+    if not src:
+        return os.path.join(clips_dir or DEFAULT_CLIPS_DIR, f"{task['clip_id']}.mp4")
+    if clips_dir:
+        return os.path.join(clips_dir, os.path.basename(src))
+    return src if os.path.isabs(src) else os.path.join(REPO_ROOT, src)
+
+
+SUMMARY_COLUMNS = [
+    "model_id", "round", "n_rows", "retention_score", "lipsync_lse_d", "lipsync_lse_c",
+    "duration_match", "same_words", "fits_duration_rate",
+]
+
+
+def write_summary(detail, summary_path):
+    """Per-model means, one row per round plus `all`. Retention `all` excludes round 1
+    (always the 1.0 baseline). same_words / fits_duration_rate include round 1."""
+    def mean(vals):
+        vals = [v for v in vals if v is not None and not math.isnan(v)]
+        return _fmt(float(np.mean(vals))) if vals else ""
+
+    out = []
+    for model_id in sorted({d["model_id"] for d in detail}):
+        rows = [d for d in detail if d["model_id"] == model_id]
+        groups = [(str(n), [d for d in rows if d["round"] == n])
+                  for n in sorted({d["round"] for d in rows})]
+        groups.append(("all", rows))
+        for label, grp in groups:
+            ret = [d["retention_score"] for d in grp if not (label == "all" and d["round"] == 1)]
+            out.append({
+                "model_id": model_id, "round": label, "n_rows": len(grp),
+                "retention_score": mean(ret),
+                "lipsync_lse_d": mean(d["lse_d"] for d in grp),
+                "lipsync_lse_c": mean(d["lse_c"] for d in grp),
+                "duration_match": mean(d["duration_match"] for d in grp),
+                "same_words": mean(d["same_words"] for d in grp),
+                "fits_duration_rate": mean(d["duration_fit"] for d in grp),
+            })
+    with open(summary_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=SUMMARY_COLUMNS)
+        writer.writeheader()
+        writer.writerows(out)
+    logger.info("wrote %d rows to %s", len(out), summary_path)
+    return out
+
+
 def task_script(task):
     return task.get("script") or task.get("line_text")
 
 
-def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=None):
+def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=None,
+            summary_path=None):
     results_path = results_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "results.csv")
+    summary_path = summary_path or os.path.join(os.path.dirname(os.path.abspath(results_path)), "summary.csv")
+    if os.path.realpath(results_path) == os.path.realpath(summary_path):
+        raise GradingError(f"--results and --summary are the same file: {results_path}")
     with open(tasks_json_path) as f:
         tasks = json.load(f)["tasks"]
 
     missing = []
     for task in tasks:
-        video = os.path.join(clips_dir, f"{task['clip_id']}.mp4")
+        video = video_path_for(clips_dir, task)
         if not os.path.isfile(video):
             missing.append(video)
         for model_id in model_ids:
@@ -465,11 +520,11 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
            for t in tasks for r in t["rounds"]):
         _whisper()  # fail before scoring if Whisper can't load
 
-    rows = []
+    rows, detail = [], []
     for model_id in model_ids:
         for task in tasks:
             clip_id = task["clip_id"]
-            video = os.path.join(clips_dir, f"{clip_id}.mp4")
+            video = video_path_for(clips_dir, task)
             rounds = sorted(task["rounds"], key=lambda r: r["round"])
             prior = []
             for rnd in rounds:
@@ -495,6 +550,12 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                     "duration_match": _fmt(lock["duration_match"]),
                     "notes": "; ".join(notes),
                 })
+                detail.append({
+                    "model_id": model_id, "round": n,
+                    "retention_score": ret["retention_score"], "lse_d": lock["lse_d"],
+                    "lse_c": lock["lse_c"], "duration_match": lock["duration_match"],
+                    "same_words": ret["same_words"], "duration_fit": ret["duration_fit"],
+                })
                 prior.append(wav)
 
     with open(results_path, "w", newline="") as f:
@@ -502,6 +563,7 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
         writer.writeheader()
         writer.writerows(rows)
     logger.info("wrote %d rows to %s", len(rows), results_path)
+    write_summary(detail, summary_path)
     return rows
 
 
@@ -509,14 +571,16 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--tasks", default=os.path.join(REPO_ROOT, "data", "tasks.json"))
     p.add_argument("--outputs-dir", default=os.path.join(REPO_ROOT, "generation", "outputs"))
-    p.add_argument("--clips-dir", default=os.path.join(REPO_ROOT, "data", "clips"))
+    p.add_argument("--clips-dir", help="look up each task's source_file name in this folder "
+                   "(default: use source_file as written in tasks.json)")
     p.add_argument("--results", default=os.path.join(REPO_ROOT, "grading", "results.csv"))
+    p.add_argument("--summary", help="per-model averages (default: summary.csv next to --results)")
     p.add_argument("--models", nargs="*", help="model_ids to score (default: every folder in outputs-dir)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         models = args.models or discover_models(args.outputs_dir)
-        run_all(args.tasks, args.outputs_dir, args.clips_dir, models, args.results)
+        run_all(args.tasks, args.outputs_dir, args.clips_dir, models, args.results, args.summary)
     except GradingError as e:
         logger.error("%s", e)
         return 1
