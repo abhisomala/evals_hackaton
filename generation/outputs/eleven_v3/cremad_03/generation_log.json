@@ -1,0 +1,110 @@
+[
+  {
+    "round": 1,
+    "instruction": "Quieter, please. Same pace and tone.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[quietly] We'll stop in a couple of minutes",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_03/round_1.wav",
+    "duration_sec": 1.68,
+    "target_duration_sec": 3.24,
+    "generated_at": "2026-12-05T19:34:57+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Hold for a moment after 'stop' before the rest of the line. Keep it quiet.",
+    "prior_instructions": [
+      "Quieter, please. Same pace and tone."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[quietly] We'll stop... in a couple of minutes",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_03/round_1.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_03/round_2.wav",
+    "duration_sec": 2.32,
+    "target_duration_sec": 3.24,
+    "generated_at": "2026-12-05T19:34:58+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Drop the pitch, deeper and more grounded. Keep it quiet and the pause after 'stop'.",
+    "prior_instructions": [
+      "Quieter, please. Same pace and tone.",
+      "Hold for a moment after 'stop' before the rest of the line. Keep it quiet."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[quietly] [lower, deeper voice] We'll stop... in a couple of minutes",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_03/round_2.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_03/round_3.wav",
+    "duration_sec": 2.72,
+    "target_duration_sec": 3.24,
+    "generated_at": "2026-12-05T19:34:59+00:00"
+  }
+]
