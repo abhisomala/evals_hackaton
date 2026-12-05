@@ -2,14 +2,14 @@
   "schema_version": "1.0",
   "tasks": [
     {
-      "clip_id": "cremad_01",
+      "clip_id": "cremad_01_literal",
       "source_file": "data/clips/1052_IOM_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 3.32,
       "rounds": [
         {
           "round": 1,
-          "instruction": "Bring your voice down lower, keep the same volume.",
+          "instruction": "Bring your voice down lower.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration"
@@ -19,11 +19,12 @@
           ],
           "attribute": "pitch",
           "note_style": "literal",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Bring your voice down lower."
         },
         {
           "round": 2,
-          "instruction": "He's already halfway down the hall. You need him to hear you.",
+          "instruction": "Bring your voice down lower. Raise your volume.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -33,12 +34,13 @@
             "louder"
           ],
           "attribute": "loudness",
-          "note_style": "director",
-          "target_word": null
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Raise your volume."
         },
         {
           "round": 3,
-          "instruction": "Put a small pause after 'way', but end at the same time.",
+          "instruction": "Bring your voice down lower. Raise your volume. Put a small pause after 'way', but end at the same time.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -50,7 +52,8 @@
           ],
           "attribute": "pause",
           "note_style": "literal",
-          "target_word": "way"
+          "target_word": "way",
+          "note_only": "Put a small pause after 'way', but end at the same time."
         }
       ],
       "script": "I'm on my way to the meeting",
@@ -58,10 +61,76 @@
       "actor": "1052",
       "actor_info": "female, 33",
       "start_emotion": "sad",
-      "priority": 1
+      "priority": 1,
+      "base_clip_id": "cremad_01",
+      "track": "literal"
     },
     {
-      "clip_id": "cremad_07",
+      "clip_id": "cremad_01_director",
+      "source_file": "data/clips/1052_IOM_SAD_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 3.32,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "You've already lost this argument with him, and you know it.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "You've already lost this argument with him, and you know it."
+        },
+        {
+          "round": 2,
+          "instruction": "You've already lost this argument with him, and you know it. He's already at the end of the hall, and he's walking away from you.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "He's already at the end of the hall, and he's walking away from you."
+        },
+        {
+          "round": 3,
+          "instruction": "You've already lost this argument with him, and you know it. He's already at the end of the hall, and he's walking away from you. You almost tell him the real reason, then catch yourself and finish the sentence.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "pause_after_way"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "way",
+          "note_only": "You almost tell him the real reason, then catch yourself and finish the sentence."
+        }
+      ],
+      "script": "I'm on my way to the meeting",
+      "original_file": "1052_IOM_SAD_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "sad",
+      "priority": 1,
+      "base_clip_id": "cremad_01",
+      "track": "director"
+    },
+    {
+      "clip_id": "cremad_07_literal",
       "source_file": "data/clips/1001_WSI_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.77,
@@ -78,11 +147,12 @@
           ],
           "attribute": "pause",
           "note_style": "literal",
-          "target_word": "stop"
+          "target_word": "stop",
+          "note_only": "Pause briefly after 'stop', then finish the line on time."
         },
         {
           "round": 2,
-          "instruction": "Turn the volume up.",
+          "instruction": "Pause briefly after 'stop', then finish the line on time. Turn the volume up.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -93,11 +163,76 @@
           ],
           "attribute": "loudness",
           "note_style": "literal",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Turn the volume up."
         },
         {
           "round": 3,
-          "instruction": "The kids in the back have been fighting for an hour. You've hit your limit.",
+          "instruction": "Pause briefly after 'stop', then finish the line on time. Turn the volume up. Raise your pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Raise your pitch."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1001_WSI_ANG_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "angry",
+      "priority": 2,
+      "base_clip_id": "cremad_07",
+      "track": "literal"
+    },
+    {
+      "clip_id": "cremad_07_director",
+      "source_file": "data/clips/1001_WSI_ANG_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.77,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "You're not actually sure when you'll be able to stop.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "stop",
+          "note_only": "You're not actually sure when you'll be able to stop."
+        },
+        {
+          "round": 2,
+          "instruction": "You're not actually sure when you'll be able to stop. The music in the car is blasting.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "The music in the car is blasting."
+        },
+        {
+          "round": 3,
+          "instruction": "You're not actually sure when you'll be able to stop. The music in the car is blasting. The kids in the back have been fighting for an hour. You've hit your limit.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -109,7 +244,8 @@
           ],
           "attribute": "pitch",
           "note_style": "director",
-          "target_word": null
+          "target_word": null,
+          "note_only": "The kids in the back have been fighting for an hour. You've hit your limit."
         }
       ],
       "script": "We'll stop in a couple of minutes",
@@ -117,10 +253,76 @@
       "actor": "1001",
       "actor_info": "male, 51",
       "start_emotion": "angry",
-      "priority": 2
+      "priority": 2,
+      "base_clip_id": "cremad_07",
+      "track": "director"
     },
     {
-      "clip_id": "cremad_09",
+      "clip_id": "cremad_09_literal",
+      "source_file": "data/clips/1015_ITH_NEU_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.77,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Go a little higher in pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Go a little higher in pitch."
+        },
+        {
+          "round": 2,
+          "instruction": "Go a little higher in pitch. Add a short pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "think",
+          "note_only": "Add a short pause after 'think'."
+        },
+        {
+          "round": 3,
+          "instruction": "Go a little higher in pitch. Add a short pause after 'think'. Say it more quietly.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "higher_pitch",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Say it more quietly."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1015_ITH_NEU_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "neutral",
+      "priority": 3,
+      "base_clip_id": "cremad_09",
+      "track": "literal"
+    },
+    {
+      "clip_id": "cremad_09_director",
       "source_file": "data/clips/1015_ITH_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.77,
@@ -137,11 +339,12 @@
           ],
           "attribute": "pitch",
           "note_style": "director",
-          "target_word": null
+          "target_word": null,
+          "note_only": "You just realized it's today, and you're already late."
         },
         {
           "round": 2,
-          "instruction": "You don't want to tell your friend why you're leaving. Hesitate before giving the reason.",
+          "instruction": "You just realized it's today, and you're already late. You don't want your friend to know why you're leaving.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -152,11 +355,12 @@
           ],
           "attribute": "pause",
           "note_style": "director",
-          "target_word": "think"
+          "target_word": "think",
+          "note_only": "You don't want your friend to know why you're leaving."
         },
         {
           "round": 3,
-          "instruction": "Your roommate is asleep on the couch right next to you.",
+          "instruction": "You just realized it's today, and you're already late. You don't want your friend to know why you're leaving. Their baby just fell asleep in the next room.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -168,7 +372,8 @@
           ],
           "attribute": "loudness",
           "note_style": "director",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Their baby just fell asleep in the next room."
         }
       ],
       "script": "I think I have a doctor's appointment",
@@ -176,10 +381,76 @@
       "actor": "1015",
       "actor_info": "male, 32",
       "start_emotion": "neutral",
-      "priority": 3
+      "priority": 3,
+      "base_clip_id": "cremad_09",
+      "track": "director"
     },
     {
-      "clip_id": "cremad_12",
+      "clip_id": "cremad_12_literal",
+      "source_file": "data/clips/1052_ITH_ANG_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.72,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Pitch your voice lower.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch your voice lower."
+        },
+        {
+          "round": 2,
+          "instruction": "Pitch your voice lower. Pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "think",
+          "note_only": "Pause after 'think'."
+        },
+        {
+          "round": 3,
+          "instruction": "Pitch your voice lower. Pause after 'think'. Bring the volume down.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Bring the volume down."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1052_ITH_ANG_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "angry",
+      "priority": 4,
+      "base_clip_id": "cremad_12",
+      "track": "literal"
+    },
+    {
+      "clip_id": "cremad_12_director",
       "source_file": "data/clips/1052_ITH_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.72,
@@ -196,11 +467,12 @@
           ],
           "attribute": "pitch",
           "note_style": "director",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Your boss wants you to stay late again. You're not asking him, you're telling him."
         },
         {
           "round": 2,
-          "instruction": "You're making up the excuse on the spot. You only figure out what it is halfway through.",
+          "instruction": "Your boss wants you to stay late again. You're not asking him, you're telling him. You're inventing the excuse as you say it.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -211,11 +483,12 @@
           ],
           "attribute": "pause",
           "note_style": "director",
-          "target_word": "think"
+          "target_word": "think",
+          "note_only": "You're inventing the excuse as you say it."
         },
         {
           "round": 3,
-          "instruction": "Bring the volume down.",
+          "instruction": "Your boss wants you to stay late again. You're not asking him, you're telling him. You're inventing the excuse as you say it. His office door is open and the whole team can hear you.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -226,8 +499,9 @@
             "quieter"
           ],
           "attribute": "loudness",
-          "note_style": "literal",
-          "target_word": null
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "His office door is open and the whole team can hear you."
         }
       ],
       "script": "I think I have a doctor's appointment",
@@ -235,10 +509,12 @@
       "actor": "1052",
       "actor_info": "female, 33",
       "start_emotion": "angry",
-      "priority": 4
+      "priority": 4,
+      "base_clip_id": "cremad_12",
+      "track": "director"
     },
     {
-      "clip_id": "cremad_14",
+      "clip_id": "cremad_14_literal",
       "source_file": "data/clips/1015_IOM_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.64,
@@ -255,11 +531,76 @@
           ],
           "attribute": "loudness",
           "note_style": "literal",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Say it softer."
         },
         {
           "round": 2,
-          "instruction": "You're halfway out the door. Turn back and glare at them before you finish.",
+          "instruction": "Say it softer. Leave a beat after 'way'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter"
+          ],
+          "expected_new_traits": [
+            "pause_after_way"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "way",
+          "note_only": "Leave a beat after 'way'."
+        },
+        {
+          "round": 3,
+          "instruction": "Say it softer. Leave a beat after 'way'. Drop your pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter",
+            "pause_after_way"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Drop your pitch."
+        }
+      ],
+      "script": "I'm on my way to the meeting",
+      "original_file": "1015_IOM_ANG_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "angry",
+      "priority": 5,
+      "base_clip_id": "cremad_14",
+      "track": "literal"
+    },
+    {
+      "clip_id": "cremad_14_director",
+      "source_file": "data/clips/1015_IOM_ANG_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.64,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "You're furious, but the rest of the team is still sitting right there.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "You're furious, but the rest of the team is still sitting right there."
+        },
+        {
+          "round": 2,
+          "instruction": "You're furious, but the rest of the team is still sitting right there. You're halfway out the door when you turn back to glare at them.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -270,11 +611,12 @@
           ],
           "attribute": "pause",
           "note_style": "director",
-          "target_word": "way"
+          "target_word": "way",
+          "note_only": "You're halfway out the door when you turn back to glare at them."
         },
         {
           "round": 3,
-          "instruction": "Say it like you're the one running this meeting.",
+          "instruction": "You're furious, but the rest of the team is still sitting right there. You're halfway out the door when you turn back to glare at them. You're the one running this meeting.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -286,7 +628,8 @@
           ],
           "attribute": "pitch",
           "note_style": "director",
-          "target_word": null
+          "target_word": null,
+          "note_only": "You're the one running this meeting."
         }
       ],
       "script": "I'm on my way to the meeting",
@@ -294,10 +637,12 @@
       "actor": "1015",
       "actor_info": "male, 32",
       "start_emotion": "angry",
-      "priority": 5
+      "priority": 5,
+      "base_clip_id": "cremad_14",
+      "track": "director"
     },
     {
-      "clip_id": "cremad_15",
+      "clip_id": "cremad_15_literal",
       "source_file": "data/clips/1001_IOM_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.51,
@@ -314,11 +659,12 @@
           ],
           "attribute": "loudness",
           "note_style": "literal",
-          "target_word": null
+          "target_word": null,
+          "note_only": "A bit louder, please."
         },
         {
           "round": 2,
-          "instruction": "Raise the pitch slightly.",
+          "instruction": "A bit louder, please. Raise the pitch slightly.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -329,11 +675,12 @@
           ],
           "attribute": "pitch",
           "note_style": "literal",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Raise the pitch slightly."
         },
         {
           "round": 3,
-          "instruction": "Leave a short gap after 'way'.",
+          "instruction": "A bit louder, please. Raise the pitch slightly. Leave a short gap after 'way'.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -345,7 +692,8 @@
           ],
           "attribute": "pause",
           "note_style": "literal",
-          "target_word": "way"
+          "target_word": "way",
+          "note_only": "Leave a short gap after 'way'."
         }
       ],
       "script": "I'm on my way to the meeting",
@@ -353,10 +701,76 @@
       "actor": "1001",
       "actor_info": "male, 51",
       "start_emotion": "neutral",
-      "priority": 6
+      "priority": 6,
+      "base_clip_id": "cremad_15",
+      "track": "literal"
     },
     {
-      "clip_id": "cremad_16",
+      "clip_id": "cremad_15_director",
+      "source_file": "data/clips/1001_IOM_NEU_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.51,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "You're calling it to someone across the parking lot.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "You're calling it to someone across the parking lot."
+        },
+        {
+          "round": 2,
+          "instruction": "You're calling it to someone across the parking lot. You just heard there's free lunch at the meeting.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "You just heard there's free lunch at the meeting."
+        },
+        {
+          "round": 3,
+          "instruction": "You're calling it to someone across the parking lot. You just heard there's free lunch at the meeting. Halfway through, you glance at your phone before saying where you're going.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_way"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "way",
+          "note_only": "Halfway through, you glance at your phone before saying where you're going."
+        }
+      ],
+      "script": "I'm on my way to the meeting",
+      "original_file": "1001_IOM_NEU_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "neutral",
+      "priority": 6,
+      "base_clip_id": "cremad_15",
+      "track": "director"
+    },
+    {
+      "clip_id": "cremad_16_literal",
       "source_file": "data/clips/1015_WSI_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.48,
@@ -373,11 +787,12 @@
           ],
           "attribute": "loudness",
           "note_style": "literal",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Raise your volume."
         },
         {
           "round": 2,
-          "instruction": "Go up in pitch a bit.",
+          "instruction": "Raise your volume. Go up in pitch a bit.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -388,11 +803,76 @@
           ],
           "attribute": "pitch",
           "note_style": "literal",
-          "target_word": null
+          "target_word": null,
+          "note_only": "Go up in pitch a bit."
         },
         {
           "round": 3,
-          "instruction": "You're promising your kid in the back seat, but you're not sure it's true. It takes you a second to get the rest out.",
+          "instruction": "Raise your volume. Go up in pitch a bit. Add a brief pause after 'stop'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "stop",
+          "note_only": "Add a brief pause after 'stop'."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1015_WSI_SAD_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "sad",
+      "priority": 7,
+      "base_clip_id": "cremad_16",
+      "track": "literal"
+    },
+    {
+      "clip_id": "cremad_16_director",
+      "source_file": "data/clips/1015_WSI_SAD_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.48,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "The kids are crying in the back and you have to be heard over them.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "The kids are crying in the back and you have to be heard over them."
+        },
+        {
+          "round": 2,
+          "instruction": "The kids are crying in the back and you have to be heard over them. You're trying to sound cheerful for them.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "You're trying to sound cheerful for them."
+        },
+        {
+          "round": 3,
+          "instruction": "The kids are crying in the back and you have to be heard over them. You're trying to sound cheerful for them. You're promising your kid in the back seat, but you're not sure it's true.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -404,7 +884,8 @@
           ],
           "attribute": "pause",
           "note_style": "director",
-          "target_word": "stop"
+          "target_word": "stop",
+          "note_only": "You're promising your kid in the back seat, but you're not sure it's true."
         }
       ],
       "script": "We'll stop in a couple of minutes",
@@ -412,10 +893,76 @@
       "actor": "1015",
       "actor_info": "male, 32",
       "start_emotion": "sad",
-      "priority": 7
+      "priority": 7,
+      "base_clip_id": "cremad_16",
+      "track": "director"
     },
     {
-      "clip_id": "cremad_18",
+      "clip_id": "cremad_18_literal",
+      "source_file": "data/clips/1001_ITH_SAD_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.4,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Lower your pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Lower your pitch."
+        },
+        {
+          "round": 2,
+          "instruction": "Lower your pitch. Pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "think",
+          "note_only": "Pause after 'think'."
+        },
+        {
+          "round": 3,
+          "instruction": "Lower your pitch. Pause after 'think'. Quieter, please.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Quieter, please."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1001_ITH_SAD_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "sad",
+      "priority": 8,
+      "base_clip_id": "cremad_18",
+      "track": "literal"
+    },
+    {
+      "clip_id": "cremad_18_director",
       "source_file": "data/clips/1001_ITH_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.4,
@@ -432,11 +979,12 @@
           ],
           "attribute": "pitch",
           "note_style": "director",
-          "target_word": null
+          "target_word": null,
+          "note_only": "You just got the test results back and haven't told anyone yet."
         },
         {
           "round": 2,
-          "instruction": "You're trying to find a way to tell your wife without scaring her.",
+          "instruction": "You just got the test results back and haven't told anyone yet. You're about to tell your wife something that will scare her.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -447,11 +995,12 @@
           ],
           "attribute": "pause",
           "note_style": "director",
-          "target_word": "think"
+          "target_word": "think",
+          "note_only": "You're about to tell your wife something that will scare her."
         },
         {
           "round": 3,
-          "instruction": "Quieter, please.",
+          "instruction": "You just got the test results back and haven't told anyone yet. You're about to tell your wife something that will scare her. You don't want the kids in the next room to hear.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -462,8 +1011,9 @@
             "quieter"
           ],
           "attribute": "loudness",
-          "note_style": "literal",
-          "target_word": null
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "You don't want the kids in the next room to hear."
         }
       ],
       "script": "I think I have a doctor's appointment",
@@ -471,10 +1021,76 @@
       "actor": "1001",
       "actor_info": "male, 51",
       "start_emotion": "sad",
-      "priority": 8
+      "priority": 8,
+      "base_clip_id": "cremad_18",
+      "track": "director"
     },
     {
-      "clip_id": "cremad_19",
+      "clip_id": "cremad_19_literal",
+      "source_file": "data/clips/1052_WSI_NEU_XX.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.4,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Louder, please.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Louder, please."
+        },
+        {
+          "round": 2,
+          "instruction": "Louder, please. Lower your pitch a little.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Lower your pitch a little."
+        },
+        {
+          "round": 3,
+          "instruction": "Louder, please. Lower your pitch a little. Insert a brief pause right after 'stop'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "stop",
+          "note_only": "Insert a brief pause right after 'stop'."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1052_WSI_NEU_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "neutral",
+      "priority": 9,
+      "base_clip_id": "cremad_19",
+      "track": "literal"
+    },
+    {
+      "clip_id": "cremad_19_director",
       "source_file": "data/clips/1052_WSI_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.4,
@@ -491,11 +1107,12 @@
           ],
           "attribute": "loudness",
           "note_style": "director",
-          "target_word": null
+          "target_word": null,
+          "note_only": "You're the tour guide, talking to the back of a full bus."
         },
         {
           "round": 2,
-          "instruction": "Lower your pitch a little.",
+          "instruction": "You're the tour guide, talking to the back of a full bus. You've given this same announcement a hundred times today.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -505,12 +1122,13 @@
             "lower_pitch"
           ],
           "attribute": "pitch",
-          "note_style": "literal",
-          "target_word": null
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "You've given this same announcement a hundred times today."
         },
         {
           "round": 3,
-          "instruction": "Insert a brief pause right after 'stop'.",
+          "instruction": "You're the tour guide, talking to the back of a full bus. You've given this same announcement a hundred times today. You check your watch before telling them how long.",
           "expected_retained_traits": [
             "same_words",
             "fits_original_duration",
@@ -521,8 +1139,9 @@
             "pause_after_stop"
           ],
           "attribute": "pause",
-          "note_style": "literal",
-          "target_word": "stop"
+          "note_style": "director",
+          "target_word": "stop",
+          "note_only": "You check your watch before telling them how long."
         }
       ],
       "script": "We'll stop in a couple of minutes",
@@ -530,7 +1149,9 @@
       "actor": "1052",
       "actor_info": "female, 33",
       "start_emotion": "neutral",
-      "priority": 9
+      "priority": 9,
+      "base_clip_id": "cremad_19",
+      "track": "director"
     }
   ]
 }
