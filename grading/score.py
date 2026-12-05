@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Locked-Take Direction grader: Retention + Lock per model_id x clip_id x round.
+
+Usage: python grading/score.py [--tasks ...] [--outputs-dir ...] [--clips-dir ...]
+                               [--results ...] [--models m1 m2 ...]
+"""
+
+import argparse
+import csv
+import json
+import logging
+import math
+import os
+import pickle
+import re
+import subprocess
+import sys
+import tempfile
+from functools import lru_cache
+
+import jiwer
+import librosa
+import numpy as np
+
+logger = logging.getLogger("grading")
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SR = 16000
+
+SYNCNET_DIR = os.path.abspath(os.environ.get("SYNCNET_DIR", os.path.join(REPO_ROOT, "syncnet_python")))
+SYNCNET_PYTHON = os.path.abspath(os.path.expanduser(
+    os.environ.get("SYNCNET_PYTHON", "~/miniforge3/envs/syncnet/bin/python")
+))
+# run_pipeline.py defaults to --min_track 100 (4 s @ 25 fps), longer than our 2-5 s clips.
+SYNCNET_MIN_TRACK = int(os.environ.get("SYNCNET_MIN_TRACK", "25"))
+SYNCNET_TIMEOUT_SEC = int(os.environ.get("SYNCNET_TIMEOUT_SEC", "1800"))
+ECAPA_SOURCE = "speechbrain/spkrec-ecapa-voxceleb"
+ECAPA_SAVEDIR = os.environ.get(
+    "ECAPA_SAVEDIR", os.path.expanduser("~/.cache/evals_hackaton/spkrec-ecapa-voxceleb")
+)
+
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base.en")
+
+RESULT_COLUMNS = [
+    "model_id", "clip_id", "round", "retention_score",
+    "lipsync_lse_d", "lipsync_lse_c", "duration_match", "notes",
+]
+
+# Trait tag -> list of (acoustic feature, expected direction). +1 = increases, -1 = decreases.
+TRAIT_FEATURES = {
+    "anger": [("rms_mean", +1), ("f0_mean", +1), ("f0_std", +1)],
+    "quiet": [("rms_mean", -1)],
+    "lower_energy": [("rms_mean", -1), ("f0_std", -1)],
+    "slower_pace": [("speaking_rate", -1)],
+    "faster_pace": [("speaking_rate", +1)],
+    "hesitant": [("pause_ratio", +1), ("speaking_rate", -1)],
+    "warmth": [("spectral_centroid", -1)],
+    "louder": [("rms_mean", +1)],
+    "quieter": [("rms_mean", -1)],
+    "higher_pitch": [("f0_mean", +1)],
+    "lower_pitch": [("f0_mean", -1)],
+}
+
+# Absolute (not round-over-round) checks.
+SAME_WORDS_TRAIT = "same_words"              # Whisper transcript vs task script, scored 1 - WER
+FITS_DURATION_TRAIT = "fits_original_duration"
+FITS_DURATION_TOL_SEC = 0.25                 # duration_match <= 0.25 s (~6 frames @ 25 fps) fits
+# Word-level pause placement needs word timestamps; intentionally out of scope for now.
+DEFERRED_TRAIT = re.compile(r"pause_after_\w+")
+
+# Change thresholds vs the previous round (relative; absolute for ABSOLUTE_CHANGE_FEATURES).
+NEW_TRAIT_MIN_CHANGE = 0.05   # new trait must move its feature >= 5% in the expected direction
+RETAIN_MAX_REGRESSION = 0.10  # retained trait fails if its feature moves >10% the wrong way
+
+
+class GradingError(RuntimeError):
+    pass
+
+
+# ---------------------------------------------------------------- features
+
+def _load(wav_path):
+    if not os.path.isfile(wav_path):
+        raise GradingError(f"missing wav: {wav_path}")
+    y, _ = librosa.load(wav_path, sr=SR, mono=True)
+    return y
+
+
+@lru_cache(maxsize=None)
+def acoustic_features(wav_path):
+    """librosa features. Values are NaN when the audio has no voiced/non-silent content."""
+    y = _load(wav_path)
+    duration = len(y) / SR
+    feats = {"duration": duration}
+
+    rms = librosa.feature.rms(y=y)[0]
+    voiced_intervals = librosa.effects.split(y, top_db=35) if np.any(y) else np.empty((0, 2))
+    active_sec = float(sum(e - s for s, e in voiced_intervals)) / SR
+    has_audio = active_sec > 0.05
+
+    feats["rms_mean"] = float(np.mean(rms)) if has_audio else math.nan
+    feats["pause_ratio"] = (1.0 - active_sec / duration) if (has_audio and duration > 0) else math.nan
+
+    if has_audio:
+        f0, voiced_flag, _ = librosa.pyin(
+            y, fmin=librosa.note_to_hz("C2"), fmax=librosa.note_to_hz("C6"), sr=SR
+        )
+        f0v = f0[voiced_flag & ~np.isnan(f0)]
+    else:
+        f0v = np.array([])
+    feats["f0_mean"] = float(np.mean(f0v)) if f0v.size else math.nan
+    feats["f0_std"] = float(np.std(f0v)) if f0v.size else math.nan
+
+    if has_audio:
+        onsets = librosa.onset.onset_detect(y=y, sr=SR, units="time")
+        feats["speaking_rate"] = len(onsets) / active_sec  # onsets per second of speech
+        centroid = librosa.feature.spectral_centroid(y=y, sr=SR)[0]
+        loud = rms[: len(centroid)] > 1e-4
+        feats["spectral_centroid"] = float(np.mean(centroid[loud])) if np.any(loud) else math.nan
+    else:
+        feats["speaking_rate"] = math.nan
+        feats["spectral_centroid"] = math.nan
+    return feats
+
+
+@lru_cache(maxsize=1)
+def _ecapa():
+    from speechbrain.inference.speaker import EncoderClassifier
+    return EncoderClassifier.from_hparams(
+        source=ECAPA_SOURCE, savedir=ECAPA_SAVEDIR, run_opts={"device": "cpu"}
+    )
+
+
+@lru_cache(maxsize=None)
+def ecapa_embedding(wav_path):
+    import torch
+    y = _load(wav_path)
+    if not np.any(y):
+        return None  # cosine similarity is undefined for digital silence
+    with torch.no_grad():
+        emb = _ecapa().encode_batch(torch.from_numpy(y).float().unsqueeze(0))
+    return emb.squeeze().cpu().numpy()
+
+
+def _cosine(a, b):
+    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+
+# Bounded 0-1 features whose baseline is often exactly 0: compare absolute change instead.
+ABSOLUTE_CHANGE_FEATURES = {"pause_ratio"}
+
+
+def _change(feat, cur, prev):
+    if math.isnan(cur) or math.isnan(prev):
+        return math.nan
+    if feat in ABSOLUTE_CHANGE_FEATURES:
+        return cur - prev
+    if prev == 0:
+        return math.nan
+    return (cur - prev) / abs(prev)
+
+
+@lru_cache(maxsize=1)
+def _whisper():
+    import whisper
+    return whisper.load_model(WHISPER_MODEL, device="cpu")
+
+
+@lru_cache(maxsize=None)
+def transcribe(wav_path):
+    """Plain Whisper transcription. Digital silence / no speech -> "" (Whisper hallucinates on it)."""
+    if math.isnan(acoustic_features(wav_path)["rms_mean"]):
+        return ""
+    out = _whisper().transcribe(wav_path, language="en", fp16=False, temperature=0.0,
+                                condition_on_previous_text=False)
+    return out["text"].strip()
+
+
+_WER_TRANSFORM = jiwer.Compose([
+    jiwer.ToLowerCase(), jiwer.RemovePunctuation(), jiwer.RemoveMultipleSpaces(),
+    jiwer.Strip(), jiwer.ReduceToListOfListOfWords(),
+])
+
+
+def word_error_rate(reference, hypothesis):
+    if not _WER_TRANSFORM(hypothesis)[0]:
+        return 1.0
+    return float(jiwer.wer(reference, hypothesis, reference_transform=_WER_TRANSFORM,
+                           hypothesis_transform=_WER_TRANSFORM))
+
+
+# ---------------------------------------------------------------- retention
+
+def score_retention(wav_path, round_num, expected_retained, expected_new, prior_wav_paths,
+                    script=None, duration_match=None):
+    """Returns a dict of sub-scores; `retention_score` is the collapsed 0-1 summary value.
+
+    Round 1 is a baseline (nothing to retain yet): retention_score=1.0, flagged in notes.
+    Round n>1, compared against round n-1 (librosa) and all prior rounds (ECAPA):
+      - retained_acoustic: fraction of retained-trait feature checks that did NOT regress
+        by more than RETAIN_MAX_REGRESSION. Features that this round's new traits are
+        allowed to move are exempt (e.g. "quiet" legitimately lowers the RMS that "anger" raised).
+      - new_trait: fraction of new-trait feature checks that moved >= NEW_TRAIT_MIN_CHANGE
+        in the expected direction.
+      - embedding_similarity: mean ECAPA cosine similarity to every prior round, clipped to [0,1].
+      - same_words (if tagged): max(0, 1 - WER) of the Whisper transcript vs `script`.
+      - duration_fit (if fits_original_duration is tagged): 1 if Lock's duration_match
+        <= FITS_DURATION_TOL_SEC else 0.
+      retention_score = mean of the available sub-scores. A silent take scores 0 on the
+      acoustic and ECAPA sub-scores (they cannot be dropped as NaN, or silence would outrank speech).
+    pause_after_<word> tags are not scored (deferred) and are listed as such in notes.
+    Raises GradingError if a round n>1 ends up with no computable sub-score (all NaN).
+    same_words / duration_fit are computed in round 1 too, but only reported in notes there.
+    """
+    feats = acoustic_features(wav_path)
+    result = {
+        "retention_score": math.nan,
+        "retained_acoustic": math.nan,
+        "new_trait": math.nan,
+        "embedding_similarity": math.nan,
+        "same_words": math.nan,
+        "duration_fit": math.nan,
+        "features": feats,
+        "notes": [],
+    }
+
+    all_traits = list(expected_retained) + list(expected_new)
+    for trait in sorted({t for t in all_traits if DEFERRED_TRAIT.fullmatch(t)}):
+        result["notes"].append(f"{trait}: not scored, deferred")
+    if SAME_WORDS_TRAIT in all_traits:
+        if not script:
+            raise GradingError(f"same_words is tagged but the task has no script: {wav_path}")
+        transcript = transcribe(wav_path)
+        wer = word_error_rate(script, transcript)
+        result["same_words"] = max(0.0, 1.0 - wer)
+        result["transcript"] = transcript
+        clean = re.sub(r"[;\n\r\"]", " ", transcript)
+        result["notes"].append(f'same_words: wer={wer:.3f} heard="{clean}"')
+    if FITS_DURATION_TRAIT in all_traits:
+        if duration_match is None or math.isnan(duration_match):
+            raise GradingError(f"fits_original_duration is tagged but no duration_match: {wav_path}")
+        fits = duration_match <= FITS_DURATION_TOL_SEC
+        result["duration_fit"] = 1.0 if fits else 0.0
+        result["notes"].append(
+            f"fits_original_duration: {'yes' if fits else 'no'} "
+            f"(off by {duration_match:.2f}s, tolerance {FITS_DURATION_TOL_SEC}s)")
+
+    special = {SAME_WORDS_TRAIT, FITS_DURATION_TRAIT}
+    unmapped = sorted({t for t in all_traits if t not in TRAIT_FEATURES and t not in special
+                       and not DEFERRED_TRAIT.fullmatch(t)})
+    if unmapped:
+        result["notes"].append("unmapped traits: " + "|".join(unmapped))
+        logger.warning("%s: traits with no acoustic mapping: %s", wav_path, unmapped)
+
+    if round_num == 1:
+        result["retention_score"] = 1.0
+        result["notes"].insert(0, "round 1 baseline (nothing to retain)")
+        return result
+
+    if not prior_wav_paths:
+        raise GradingError(f"round {round_num} has no prior wavs: {wav_path}")
+
+    prev = acoustic_features(prior_wav_paths[-1])
+    new_feats = {f for t in expected_new for f, _ in TRAIT_FEATURES.get(t, [])}
+
+    def _check(traits, passes, skip_features=()):
+        outcomes = []
+        for trait in traits:
+            for feat, direction in TRAIT_FEATURES.get(trait, []):
+                if feat in skip_features:
+                    continue
+                delta = _change(feat, feats[feat], prev[feat])
+                if not math.isnan(delta):
+                    outcomes.append(passes(direction * delta))
+        return float(np.mean(outcomes)) if outcomes else math.nan
+
+    retained_only = [t for t in expected_retained if t not in expected_new]
+    if math.isnan(feats["rms_mean"]):
+        # A silent take fails every acoustic/speaker check instead of dropping out of the mean.
+        if any(t in TRAIT_FEATURES for t in retained_only):
+            result["retained_acoustic"] = 0.0
+        if any(t in TRAIT_FEATURES for t in expected_new):
+            result["new_trait"] = 0.0
+        result["embedding_similarity"] = 0.0
+        result["notes"].append("silent take: acoustic and ecapa checks scored 0")
+        return _finish(result, round_num, wav_path)
+
+    result["retained_acoustic"] = _check(
+        retained_only, lambda signed: signed >= -RETAIN_MAX_REGRESSION, skip_features=new_feats
+    )
+    result["new_trait"] = _check(expected_new, lambda signed: signed >= NEW_TRAIT_MIN_CHANGE)
+
+    emb = ecapa_embedding(wav_path)
+    prior_embs = [ecapa_embedding(p) for p in prior_wav_paths]
+    if emb is not None and all(e is not None for e in prior_embs):
+        sims = [_cosine(emb, e) for e in prior_embs]
+        result["embedding_similarity"] = float(np.clip(np.mean(sims), 0.0, 1.0))
+    else:
+        result["notes"].append("ecapa skipped: silent prior round")
+    return _finish(result, round_num, wav_path)
+
+
+def _finish(result, round_num, wav_path):
+    subs = [result[k] for k in SUB_SCORES]
+    subs = [s for s in subs if not math.isnan(s)]
+    if not subs:
+        raise GradingError(
+            f"retention is NaN for round {round_num} (no sub-score could be computed: no "
+            f"measurable acoustic change, no ECAPA embedding, no same_words/fits tag): {wav_path}")
+    result["retention_score"] = float(np.mean(subs))
+    return result
+
+
+SUB_SCORES = ("retained_acoustic", "new_trait", "embedding_similarity", "same_words", "duration_fit")
+
+
+# ---------------------------------------------------------------- lock
+
+def _check_syncnet_setup():
+    required = [
+        SYNCNET_PYTHON,
+        os.path.join(SYNCNET_DIR, "run_pipeline.py"),
+        os.path.join(SYNCNET_DIR, "run_syncnet.py"),
+        os.path.join(SYNCNET_DIR, "data", "syncnet_v2.model"),
+        os.path.join(SYNCNET_DIR, "detectors", "s3fd", "weights", "sfd_face.pth"),
+    ]
+    missing = [p for p in required if not os.path.exists(p)]
+    if missing:
+        raise GradingError(
+            "SyncNet setup incomplete, refusing to score Lock. Missing: " + ", ".join(missing)
+        )
+
+
+def _run(cmd, cwd=None, env=None):
+    proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
+                          timeout=SYNCNET_TIMEOUT_SEC)
+    if proc.returncode != 0:
+        raise GradingError(
+            f"command failed ({proc.returncode}): {' '.join(cmd)}\n{proc.stderr[-4000:]}"
+        )
+    return proc
+
+
+def wav_duration(wav_path):
+    if not os.path.isfile(wav_path):
+        raise GradingError(f"missing wav: {wav_path}")
+    return float(librosa.get_duration(path=wav_path))
+
+
+def lse_from_dists(dists):
+    """LSE-D / LSE-C / AV offset exactly as SyncNetInstance.evaluate computes
+    `minval` / `conf` / `offset`.
+
+    `dists` is one track's (num_frames, 2*vshift+1) distance array from activesd.pckl.
+    """
+    mdist = np.mean(np.asarray(dists), axis=0)
+    vshift = (mdist.shape[0] - 1) // 2
+    minidx = int(np.argmin(mdist))
+    lse_d = float(mdist[minidx])
+    lse_c = float(np.median(mdist) - lse_d)
+    return lse_d, lse_c, vshift - minidx
+
+
+def score_lock(wav_path, video_path, original_duration_sec):
+    """SyncNet LSE-D/LSE-C of wav_path dubbed onto the ORIGINAL video, plus duration match.
+
+    The generated wav replaces the original video's audio (padded with silence / trimmed
+    to the video length), then the stock SyncNet pipeline runs on that muxed file:
+    run_pipeline.py (S3FD face detection + tracking + 224x224 face crops) and
+    run_syncnet.py (writes per-track distances to pywork/<ref>/activesd.pckl).
+    """
+    _check_syncnet_setup()
+    if not os.path.isfile(video_path):
+        raise GradingError(f"missing original video: {video_path}")
+    actual = wav_duration(wav_path)
+    result = {
+        "lse_d": math.nan,
+        "lse_c": math.nan,
+        "duration_match": abs(actual - float(original_duration_sec)),
+        "wav_duration": actual,
+        "num_face_tracks": 0,
+        "notes": [],
+    }
+
+    env = dict(os.environ)
+    env["PATH"] = os.path.dirname(SYNCNET_PYTHON) + os.pathsep + env.get("PATH", "")
+    ref = "take"
+    with tempfile.TemporaryDirectory(prefix="syncnet_") as work:
+        muxed = os.path.join(work, "dubbed.mp4")
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-i", wav_path,
+              "-filter_complex", "[1:a]apad[a]", "-map", "0:v:0", "-map", "[a]",
+              "-shortest", "-c:v", "libx264", "-c:a", "aac", muxed], env=env)
+        data_dir = os.path.join(work, "syncnet_data")
+        common = ["--videofile", muxed, "--reference", ref, "--data_dir", data_dir]
+        _run([SYNCNET_PYTHON, "run_pipeline.py", *common,
+              "--min_track", str(SYNCNET_MIN_TRACK)], cwd=SYNCNET_DIR, env=env)
+        _run([SYNCNET_PYTHON, "run_syncnet.py", *common,
+              "--initial_model", os.path.join("data", "syncnet_v2.model")],
+             cwd=SYNCNET_DIR, env=env)
+        with open(os.path.join(data_dir, "pywork", ref, "activesd.pckl"), "rb") as f:
+            track_dists = pickle.load(f)
+
+    if not track_dists:
+        raise GradingError(
+            f"SyncNet found no face track in {video_path} (min_track={SYNCNET_MIN_TRACK} frames); "
+            "cannot compute LSE-D/LSE-C"
+        )
+    # Score the longest face track (the on-screen speaker for single-speaker clips).
+    main = max(track_dists, key=lambda d: np.asarray(d).shape[0])
+    result["lse_d"], result["lse_c"], result["av_offset_frames"] = lse_from_dists(main)
+    result["num_face_tracks"] = len(track_dists)
+    result["notes"].append(f"av_offset={result['av_offset_frames']}f")
+    if len(track_dists) > 1:
+        result["notes"].append(f"{len(track_dists)} face tracks, scored longest")
+    return result
+
+
+# ---------------------------------------------------------------- driver
+
+def discover_models(outputs_dir):
+    if not os.path.isdir(outputs_dir):
+        raise GradingError(f"outputs dir does not exist: {outputs_dir}")
+    models = sorted(d for d in os.listdir(outputs_dir)
+                    if os.path.isdir(os.path.join(outputs_dir, d)) and not d.startswith("."))
+    if not models:
+        raise GradingError(f"no model_id folders found in {outputs_dir}")
+    return models
+
+
+def wav_path_for(outputs_dir, model_id, clip_id, round_num):
+    return os.path.join(outputs_dir, model_id, clip_id, f"round_{round_num}.wav")
+
+
+def _fmt(x):
+    return "" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.4f}"
+
+
+def task_script(task):
+    return task.get("script") or task.get("line_text")
+
+
+def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=None):
+    results_path = results_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "results.csv")
+    with open(tasks_json_path) as f:
+        tasks = json.load(f)["tasks"]
+
+    missing = []
+    for task in tasks:
+        video = os.path.join(clips_dir, f"{task['clip_id']}.mp4")
+        if not os.path.isfile(video):
+            missing.append(video)
+        for model_id in model_ids:
+            for rnd in task["rounds"]:
+                p = wav_path_for(outputs_dir, model_id, task["clip_id"], rnd["round"])
+                if not os.path.isfile(p):
+                    missing.append(p)
+        tagged = {t for r in task["rounds"]
+                  for t in r["expected_retained_traits"] + r["expected_new_traits"]}
+        if SAME_WORDS_TRAIT in tagged and not task_script(task):
+            missing.append(f"tasks.json script for {task['clip_id']} (needed for same_words)")
+    if missing:
+        raise GradingError("missing expected inputs:\n  " + "\n  ".join(sorted(set(missing))))
+    _check_syncnet_setup()
+    if any(SAME_WORDS_TRAIT in r["expected_retained_traits"] + r["expected_new_traits"]
+           for t in tasks for r in t["rounds"]):
+        _whisper()  # fail before scoring if Whisper can't load
+
+    rows = []
+    for model_id in model_ids:
+        for task in tasks:
+            clip_id = task["clip_id"]
+            video = os.path.join(clips_dir, f"{clip_id}.mp4")
+            rounds = sorted(task["rounds"], key=lambda r: r["round"])
+            prior = []
+            for rnd in rounds:
+                n = rnd["round"]
+                wav = wav_path_for(outputs_dir, model_id, clip_id, n)
+                logger.info("scoring %s / %s / round %d", model_id, clip_id, n)
+                lock = score_lock(wav, video, task["original_duration_sec"])
+                ret = score_retention(wav, n, rnd["expected_retained_traits"],
+                                      rnd["expected_new_traits"], list(prior),
+                                      script=task_script(task),
+                                      duration_match=lock["duration_match"])
+                notes = ret["notes"] + lock["notes"]
+                if n > 1:
+                    notes.append("sub: " + " ".join(
+                        f"{k}={_fmt(ret[k]) or 'n/a'}" for k in SUB_SCORES))
+                rows.append({
+                    "model_id": model_id,
+                    "clip_id": clip_id,
+                    "round": n,
+                    "retention_score": _fmt(ret["retention_score"]),
+                    "lipsync_lse_d": _fmt(lock["lse_d"]),
+                    "lipsync_lse_c": _fmt(lock["lse_c"]),
+                    "duration_match": _fmt(lock["duration_match"]),
+                    "notes": "; ".join(notes),
+                })
+                prior.append(wav)
+
+    with open(results_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=RESULT_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    logger.info("wrote %d rows to %s", len(rows), results_path)
+    return rows
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--tasks", default=os.path.join(REPO_ROOT, "data", "tasks.json"))
+    p.add_argument("--outputs-dir", default=os.path.join(REPO_ROOT, "generation", "outputs"))
+    p.add_argument("--clips-dir", default=os.path.join(REPO_ROOT, "data", "clips"))
+    p.add_argument("--results", default=os.path.join(REPO_ROOT, "grading", "results.csv"))
+    p.add_argument("--models", nargs="*", help="model_ids to score (default: every folder in outputs-dir)")
+    args = p.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        models = args.models or discover_models(args.outputs_dir)
+        run_all(args.tasks, args.outputs_dir, args.clips_dir, models, args.results)
+    except GradingError as e:
+        logger.error("%s", e)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
