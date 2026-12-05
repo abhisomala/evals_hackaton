@@ -3,7 +3,7 @@
   "tasks": [
     {
       "clip_id": "cremad_01",
-      "source_file": "data/clips/cremad_01.mp4",
+      "source_file": "data/clips/1052_IOM_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 3.32,
       "rounds": [
@@ -65,7 +65,7 @@
     },
     {
       "clip_id": "cremad_02",
-      "source_file": "data/clips/cremad_02.mp4",
+      "source_file": "data/clips/1052_ITH_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 3.27,
       "rounds": [
@@ -127,7 +127,7 @@
     },
     {
       "clip_id": "cremad_03",
-      "source_file": "data/clips/cremad_03.mp4",
+      "source_file": "data/clips/1052_WSI_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 3.24,
       "rounds": [
@@ -189,7 +189,7 @@
     },
     {
       "clip_id": "cremad_04",
-      "source_file": "data/clips/cremad_04.mp4",
+      "source_file": "data/clips/1052_ITH_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 3.11,
       "rounds": [
@@ -251,7 +251,7 @@
     },
     {
       "clip_id": "cremad_05",
-      "source_file": "data/clips/cremad_05.mp4",
+      "source_file": "data/clips/1015_ITH_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.85,
       "rounds": [
@@ -313,7 +313,7 @@
     },
     {
       "clip_id": "cremad_06",
-      "source_file": "data/clips/cremad_06.mp4",
+      "source_file": "data/clips/1052_IOM_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.85,
       "rounds": [
@@ -375,7 +375,7 @@
     },
     {
       "clip_id": "cremad_07",
-      "source_file": "data/clips/cremad_07.mp4",
+      "source_file": "data/clips/1001_WSI_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.77,
       "rounds": [
@@ -437,7 +437,7 @@
     },
     {
       "clip_id": "cremad_08",
-      "source_file": "data/clips/cremad_08.mp4",
+      "source_file": "data/clips/1001_WSI_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.77,
       "rounds": [
@@ -499,7 +499,7 @@
     },
     {
       "clip_id": "cremad_09",
-      "source_file": "data/clips/cremad_09.mp4",
+      "source_file": "data/clips/1015_ITH_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.77,
       "rounds": [
@@ -561,7 +561,7 @@
     },
     {
       "clip_id": "cremad_10",
-      "source_file": "data/clips/cremad_10.mp4",
+      "source_file": "data/clips/1015_WSI_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.77,
       "rounds": [
@@ -623,7 +623,7 @@
     },
     {
       "clip_id": "cremad_11",
-      "source_file": "data/clips/cremad_11.mp4",
+      "source_file": "data/clips/1015_WSI_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.77,
       "rounds": [
@@ -685,7 +685,7 @@
     },
     {
       "clip_id": "cremad_12",
-      "source_file": "data/clips/cremad_12.mp4",
+      "source_file": "data/clips/1052_ITH_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.72,
       "rounds": [
@@ -747,7 +747,7 @@
     },
     {
       "clip_id": "cremad_13",
-      "source_file": "data/clips/cremad_13.mp4",
+      "source_file": "data/clips/1001_ITH_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.64,
       "rounds": [
@@ -809,7 +809,7 @@
     },
     {
       "clip_id": "cremad_14",
-      "source_file": "data/clips/cremad_14.mp4",
+      "source_file": "data/clips/1015_IOM_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.64,
       "rounds": [
@@ -871,7 +871,7 @@
     },
     {
       "clip_id": "cremad_15",
-      "source_file": "data/clips/cremad_15.mp4",
+      "source_file": "data/clips/1001_IOM_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.51,
       "rounds": [
@@ -933,7 +933,7 @@
     },
     {
       "clip_id": "cremad_16",
-      "source_file": "data/clips/cremad_16.mp4",
+      "source_file": "data/clips/1015_WSI_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.48,
       "rounds": [
@@ -995,7 +995,7 @@
     },
     {
       "clip_id": "cremad_17",
-      "source_file": "data/clips/cremad_17.mp4",
+      "source_file": "data/clips/1001_ITH_ANG_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.4,
       "rounds": [
@@ -1057,7 +1057,7 @@
     },
     {
       "clip_id": "cremad_18",
-      "source_file": "data/clips/cremad_18.mp4",
+      "source_file": "data/clips/1001_ITH_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.4,
       "rounds": [
@@ -1119,7 +1119,7 @@
     },
     {
       "clip_id": "cremad_19",
-      "source_file": "data/clips/cremad_19.mp4",
+      "source_file": "data/clips/1052_WSI_NEU_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.4,
       "rounds": [
@@ -1181,7 +1181,7 @@
     },
     {
       "clip_id": "cremad_20",
-      "source_file": "data/clips/cremad_20.mp4",
+      "source_file": "data/clips/1001_WSI_SAD_XX.mp4",
       "source_dataset": "CREMA-D",
       "original_duration_sec": 2.38,
       "rounds": [
