@@ -452,7 +452,7 @@ class ElevenLabsV3(Backend):
         for task in tasks:
             controls = ElevenControls()
             for rnd in task["rounds"]:
-                where = f"eleven_v3: {task['clip_id']} round {rnd['round']}"
+                where = f"{self.model_id}: {task['clip_id']} round {rnd['round']}"
                 note = rnd["instruction"]
                 for word in [v for _, kind, v in note_to_actions(note) if kind == "pause"]:
                     try:
@@ -484,7 +484,7 @@ class ElevenLabsV3(Backend):
             "query": {"output_format": self.output_format},
             "body": {
                 "text": text,
-                "model_id": "eleven_v3",
+                "model_id": self.model_id,
                 "voice_settings": voice_settings,
             },
             "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
@@ -495,7 +495,7 @@ class ElevenLabsV3(Backend):
         prior_audio = {
             "path": req.prior_audio_path,
             "used": False,
-            "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags",
+            "how": f"{self.model_id} text-to-speech takes no reference audio; note history is sent as tags",
         }
         return api_params, prior_audio
 
@@ -508,6 +508,14 @@ class ElevenLabsV3(Backend):
             json=api_params["body"],
         )
         return audio_from_wav_bytes(resp.content), {}
+
+
+
+class ElevenLabsV4(ElevenLabsV3):
+    """Eleven v4: same request shape and control channel as v3 (inline audio tags,
+    voice_settings.speed, "..." pauses), so the two are directly comparable and the
+    difference measured is the model. v4 drops SSML <break>, which the v3 path never sends."""
+    model_id = "eleven_v4"
 
 
 class OpenAIMiniTTS(Backend):
@@ -551,10 +559,11 @@ class OpenAIMiniTTS(Backend):
 
 
 BACKENDS: dict[str, type[Backend]] = {
-    b.model_id: b for b in (ElevenLabsV3, OpenAIMiniTTS)
+    b.model_id: b for b in (ElevenLabsV3, ElevenLabsV4, OpenAIMiniTTS)
 }
 # Hume Octave was in Tier 1 but was dropped: no credits.
 TIER1 = ["eleven_v3", "gpt-4o-mini-tts"]
+TIER2 = ["eleven_v4"]  # run with --models eleven_v4
 
 
 # --------------------------------------------------------------------------------------
@@ -852,7 +861,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", default=str(DEFAULT_TASKS), help="path to tasks.json")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help="where outputs/<model_id>/... go")
-    parser.add_argument("--models", nargs="+", default=TIER1, help=f"model_ids to run (default: {' '.join(TIER1)})")
+    parser.add_argument("--models", nargs="+", default=TIER1, help=f"model_ids to run (default: {' '.join(TIER1)}; also available: {' '.join(TIER2)})")
     parser.add_argument("--clips", nargs="+", help="only these clip_ids (default: all in tasks.json)")
     parser.add_argument("--dry-run", action="store_true", help="print what would be sent; no API calls, no files")
     parser.add_argument("--force", action="store_true", help="regenerate clips that already have all rounds")
