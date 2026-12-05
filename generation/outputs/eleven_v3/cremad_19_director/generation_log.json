@@ -1,0 +1,120 @@
+[
+  {
+    "round": 1,
+    "instruction": "You're the tour guide, talking to the back of a full bus.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] We'll stop in a couple of minutes",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Louder."
+      ],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_19_director/round_1.wav",
+    "duration_sec": 2.0,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:33:53+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "You've given this same announcement a hundred times today.",
+    "prior_instructions": [
+      "You're the tour guide, talking to the back of a full bus."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [lower, deeper voice] We'll stop in a couple of minutes",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Louder.",
+        "Lower your pitch."
+      ],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_19_director/round_1.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_19_director/round_2.wav",
+    "duration_sec": 2.32,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:33:54+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "You check your watch before telling them how long.",
+    "prior_instructions": [
+      "You're the tour guide, talking to the back of a full bus.",
+      "You've given this same announcement a hundred times today."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [lower, deeper voice] We'll stop... in a couple of minutes",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Louder.",
+        "Lower your pitch.",
+        "Pause after 'stop'."
+      ],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_19_director/round_2.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_19_director/round_3.wav",
+    "duration_sec": 2.48,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:33:55+00:00"
+  }
+]

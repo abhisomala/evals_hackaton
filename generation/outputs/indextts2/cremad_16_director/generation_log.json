@@ -1,0 +1,130 @@
+[
+  {
+    "round": 1,
+    "instruction": "The kids are crying in the back and you have to be heard over them.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1015_WSI_SAD_XX.mp4",
+      "emo_text": "The kids are crying in the back and you have to be heard over them.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_16_director/round_1.wav",
+    "duration_sec": 2.926,
+    "target_duration_sec": 2.48,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.05,
+        "sad": 0.7,
+        "afraid": 0.1,
+        "disgusted": 0.05,
+        "melancholic": 0.05,
+        "surprised": 0.0,
+        "calm": 0.05
+      }
+    },
+    "generated_at": "2026-12-05T21:25:54+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "You're trying to sound cheerful for them.",
+    "prior_instructions": [
+      "The kids are crying in the back and you have to be heard over them."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1015_WSI_SAD_XX.mp4",
+      "emo_text": "The kids are crying in the back and you have to be heard over them. You're trying to sound cheerful for them.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_16_director/round_1.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_16_director/round_2.wav",
+    "duration_sec": 2.786,
+    "target_duration_sec": 2.48,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.3,
+        "sad": 0.4,
+        "afraid": 0.2,
+        "disgusted": 0.1,
+        "melancholic": 0.05,
+        "surprised": 0.0,
+        "calm": 0.05
+      }
+    },
+    "generated_at": "2026-12-05T21:25:58+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "You're promising your kid in the back seat, but you're not sure it's true.",
+    "prior_instructions": [
+      "The kids are crying in the back and you have to be heard over them.",
+      "You're trying to sound cheerful for them."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1015_WSI_SAD_XX.mp4",
+      "emo_text": "The kids are crying in the back and you have to be heard over them. You're trying to sound cheerful for them. You're promising your kid in the back seat, but you're not sure it's true.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_16_director/round_2.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_16_director/round_3.wav",
+    "duration_sec": 2.473,
+    "target_duration_sec": 2.48,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.85,
+        "sad": 0.03,
+        "afraid": 0.05,
+        "disgusted": 0.05,
+        "melancholic": 0.01,
+        "surprised": 0.0,
+        "calm": 0.01
+      }
+    },
+    "generated_at": "2026-12-05T21:26:02+00:00"
+  }
+]

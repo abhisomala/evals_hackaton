@@ -43,6 +43,7 @@ Tier 1 — build and prove the pipeline on these first, native APIs, all directl
 
 Tier 2 — add only once Tier 1 runs clean end to end, same effort level as Tier 1:
 - Google Gemini TTS (style prompts in plain English; direct API or via Vercel AI Gateway, either is fine)
+  → built as `gemini-tts`, through Vercel AI Gateway (`google/gemini-3.8-flash-tts`).
 
 Tier 3 — exactly ONE stretch slot, highest narrative payoff, run on Modal's GPU credit (not
 locally, avoid CUDA/driver setup risk on a laptop):
@@ -52,6 +53,11 @@ locally, avoid CUDA/driver setup risk on a laptop):
   Parler-TTS — one open-source model is the ceiling given time left, and this is the
   highest-value one. If Step-Audio-EditX setup stalls on Modal after a reasonable number of
   tries, drop Tier 3 entirely rather than burning the rest of the session on it.
+  → built as `step-audio-editx` (`generation/modal_step_audio.py` + backend in `generate.py`).
+- Update: Step-Audio-EditX ran clean on all 20 clips, so the "one model" ceiling was lifted and
+  IndexTTS2 was added as a second Tier 3 model: built as `indextts2`
+  (`generation/modal_indextts2.py` + backend in `generate.py`). Zero-shot TTS in the actor's
+  own voice, directed only through emotion text; see generation/README.md.
 
 If using Vercel AI Gateway for any model: test with ONE throwaway call first whether its generic
 generateSpeech() actually passes through vendor-specific instruction/tag parameters, or silently

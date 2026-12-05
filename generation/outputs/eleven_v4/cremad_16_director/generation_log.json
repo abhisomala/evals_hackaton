@@ -1,0 +1,120 @@
+[
+  {
+    "round": 1,
+    "instruction": "The kids are crying in the back and you have to be heard over them.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] We'll stop in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Louder."
+      ],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_16_director/round_1.wav",
+    "duration_sec": 2.24,
+    "target_duration_sec": 2.48,
+    "generated_at": "2026-12-05T21:37:58+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "You're trying to sound cheerful for them.",
+    "prior_instructions": [
+      "The kids are crying in the back and you have to be heard over them."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [higher pitch] We'll stop in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Louder.",
+        "Raise your pitch."
+      ],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_16_director/round_1.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_16_director/round_2.wav",
+    "duration_sec": 1.92,
+    "target_duration_sec": 2.48,
+    "generated_at": "2026-12-05T21:37:59+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "You're promising your kid in the back seat, but you're not sure it's true.",
+    "prior_instructions": [
+      "The kids are crying in the back and you have to be heard over them.",
+      "You're trying to sound cheerful for them."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [higher pitch] We'll stop... in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Louder.",
+        "Raise your pitch.",
+        "Pause after 'stop'."
+      ],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_16_director/round_2.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_16_director/round_3.wav",
+    "duration_sec": 2.4,
+    "target_duration_sec": 2.48,
+    "generated_at": "2026-12-05T21:37:59+00:00"
+  }
+]

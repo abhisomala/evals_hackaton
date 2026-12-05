@@ -1,0 +1,122 @@
+[
+  {
+    "round": 1,
+    "instruction": "Your boss wants you to stay late again. You're not asking him, you're telling him.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[lower, deeper voice] I think I have a doctor's appointment",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Lower your pitch."
+      ],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_12_director/round_1.wav",
+    "duration_sec": 2.0,
+    "target_duration_sec": 2.72,
+    "generated_at": "2026-12-05T21:33:22+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "You're inventing the excuse as you say it.",
+    "prior_instructions": [
+      "Your boss wants you to stay late again. You're not asking him, you're telling him."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[lower, deeper voice] I think... I have a doctor's appointment",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Lower your pitch.",
+        "Pause after 'think'."
+      ],
+      "pauses_after": [
+        "think"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_12_director/round_1.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_12_director/round_2.wav",
+    "duration_sec": 2.96,
+    "target_duration_sec": 2.72,
+    "generated_at": "2026-12-05T21:33:23+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "His office door is open and the whole team can hear you.",
+    "prior_instructions": [
+      "Your boss wants you to stay late again. You're not asking him, you're telling him.",
+      "You're inventing the excuse as you say it."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[lower, deeper voice] [quietly] I think... I have a doctor's appointment",
+        "model_id": "eleven_v3",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Lower your pitch.",
+        "Pause after 'think'.",
+        "Quieter."
+      ],
+      "pauses_after": [
+        "think"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v3",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v3/cremad_12_director/round_2.wav",
+      "used": false,
+      "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v3/cremad_12_director/round_3.wav",
+    "duration_sec": 3.52,
+    "target_duration_sec": 2.72,
+    "generated_at": "2026-12-05T21:33:24+00:00"
+  }
+]

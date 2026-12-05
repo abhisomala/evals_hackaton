@@ -1,0 +1,103 @@
+[
+  {
+    "round": 1,
+    "instruction": "Lower your pitch.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "audio of data/clips/1001_ITH_SAD_XX.mp4",
+      "prompt_text": "I think I have a doctor's appointment",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "deeply"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "round 1 edits the actor's original audio from data/clips/1001_ITH_SAD_XX.mp4"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_18_literal/round_1.wav",
+    "duration_sec": 1.92,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:41:15+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Pause after 'think'.",
+    "prior_instructions": [
+      "Lower your pitch."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "I think I have a doctor's appointment",
+      "ops": [
+        {
+          "edit_type": "clone",
+          "target_text": "I think... I have a doctor's appointment"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/step-audio-editx/cremad_18_literal/round_1.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_18_literal/round_2.wav",
+    "duration_sec": 3.0,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:41:17+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Quieter, please.",
+    "prior_instructions": [
+      "Lower your pitch.",
+      "Pause after 'think'."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "I think... I have a doctor's appointment",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "whisper"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/step-audio-editx/cremad_18_literal/round_2.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_18_literal/round_3.wav",
+    "duration_sec": 3.24,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:41:20+00:00"
+  }
+]

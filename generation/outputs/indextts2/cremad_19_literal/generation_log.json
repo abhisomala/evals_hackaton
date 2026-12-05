@@ -1,0 +1,130 @@
+[
+  {
+    "round": 1,
+    "instruction": "Louder, please.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1052_WSI_NEU_XX.mp4",
+      "emo_text": "Louder, please.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_19_literal/round_1.wav",
+    "duration_sec": 2.148,
+    "target_duration_sec": 2.4,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.85,
+        "sad": 0.02,
+        "afraid": 0.05,
+        "disgusted": 0.05,
+        "melancholic": 0.02,
+        "surprised": 0.01,
+        "calm": 0.0
+      }
+    },
+    "generated_at": "2026-12-05T21:26:27+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Lower your pitch a little.",
+    "prior_instructions": [
+      "Louder, please."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1052_WSI_NEU_XX.mp4",
+      "emo_text": "Louder, please. Lower your pitch a little.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_19_literal/round_1.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_19_literal/round_2.wav",
+    "duration_sec": 2.171,
+    "target_duration_sec": 2.4,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.5,
+        "sad": 0.1,
+        "afraid": 0.1,
+        "disgusted": 0.1,
+        "melancholic": 0.1,
+        "surprised": 0.1,
+        "calm": 0.0
+      }
+    },
+    "generated_at": "2026-12-05T21:26:30+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Insert a brief pause right after 'stop'.",
+    "prior_instructions": [
+      "Louder, please.",
+      "Lower your pitch a little."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1052_WSI_NEU_XX.mp4",
+      "emo_text": "Louder, please. Lower your pitch a little. Insert a brief pause right after 'stop'.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_19_literal/round_2.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_19_literal/round_3.wav",
+    "duration_sec": 2.148,
+    "target_duration_sec": 2.4,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.85,
+        "sad": 0.0,
+        "afraid": 0.05,
+        "disgusted": 0.05,
+        "melancholic": 0.02,
+        "surprised": 0.02,
+        "calm": 0.01
+      }
+    },
+    "generated_at": "2026-12-05T21:26:34+00:00"
+  }
+]

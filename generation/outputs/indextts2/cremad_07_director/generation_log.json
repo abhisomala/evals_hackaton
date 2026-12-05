@@ -1,0 +1,130 @@
+[
+  {
+    "round": 1,
+    "instruction": "You're not actually sure when you'll be able to stop.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1001_WSI_ANG_XX.mp4",
+      "emo_text": "You're not actually sure when you'll be able to stop.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_07_director/round_1.wav",
+    "duration_sec": 2.926,
+    "target_duration_sec": 2.77,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.05,
+        "sad": 0.7,
+        "afraid": 0.1,
+        "disgusted": 0.05,
+        "melancholic": 0.05,
+        "surprised": 0.0,
+        "calm": 0.05
+      }
+    },
+    "generated_at": "2026-12-05T21:24:02+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "The music in the car is blasting.",
+    "prior_instructions": [
+      "You're not actually sure when you'll be able to stop."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1001_WSI_ANG_XX.mp4",
+      "emo_text": "You're not actually sure when you'll be able to stop. The music in the car is blasting.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_07_director/round_1.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_07_director/round_2.wav",
+    "duration_sec": 2.612,
+    "target_duration_sec": 2.77,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.05,
+        "sad": 0.05,
+        "afraid": 0.8,
+        "disgusted": 0.05,
+        "melancholic": 0.03,
+        "surprised": 0.01,
+        "calm": 0.01
+      }
+    },
+    "generated_at": "2026-12-05T21:24:06+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "The kids in the back have been fighting for an hour. You've hit your limit.",
+    "prior_instructions": [
+      "You're not actually sure when you'll be able to stop.",
+      "The music in the car is blasting."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "We'll stop in a couple of minutes",
+      "voice_reference": "audio of data/clips/1001_WSI_ANG_XX.mp4",
+      "emo_text": "You're not actually sure when you'll be able to stop. The music in the car is blasting. The kids in the back have been fighting for an hour. You've hit your limit.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_07_director/round_2.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_07_director/round_3.wav",
+    "duration_sec": 2.647,
+    "target_duration_sec": 2.77,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.85,
+        "sad": 0.02,
+        "afraid": 0.05,
+        "disgusted": 0.05,
+        "melancholic": 0.02,
+        "surprised": 0.0,
+        "calm": 0.01
+      }
+    },
+    "generated_at": "2026-12-05T21:24:09+00:00"
+  }
+]
