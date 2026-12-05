@@ -654,6 +654,13 @@ def task_script(task):
     return task.get("script") or task.get("line_text")
 
 
+def task_base_clip_id(task):
+    """Shared source clip of a literal/director pair (`base_clip_id`, else clip_id minus the path suffix)."""
+    if task.get("base_clip_id"):
+        return task["base_clip_id"]
+    return re.sub(r"_(literal|director)$", "", task["clip_id"])
+
+
 def task_path(task):
     """'literal' or 'director' (tasks.json `track`, else round 1's `note_style`)."""
     return task.get("track") or task["rounds"][0].get("note_style") or "literal"
@@ -731,7 +738,7 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                 rows.append({
                     "model_id": model_id,
                     "clip_id": clip_id,
-                    "base_clip_id": task.get("base_clip_id", clip_id),
+                    "base_clip_id": task_base_clip_id(task),
                     "path": path,
                     "round": n,
                     "retention_score": _fmt(ret["retention_score"]),

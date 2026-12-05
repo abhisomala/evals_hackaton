@@ -32,9 +32,9 @@ Every source clip appears twice, as two independent 3-round compounding note seq
 - `<clip>_director` — indirect scene notes aimed at the same traits ("The baby finally fell asleep in the back seat." -> ...).
 Both paths of a clip target the same trait in the same round, so they differ only in how the note is phrased.
 Each round's `instruction` restates every earlier note of its own path; `note_only` is the newest note alone.
-Per-task fields added for this: `track` (`literal` | `director`, the path), `base_clip_id` (the shared
-source clip, e.g. `cremad_07`), and per-round `note_style` (same as `track`). 20 clips x 2 paths = 40 tasks,
-120 takes per model.
+The path is each round's `note_style` (`literal` | `director`, same for all 3 rounds of a task); graders may also
+read an optional task-level `track`. The shared source clip (`base_clip_id`, e.g. `cremad_07`) is the clip_id
+minus its `_literal`/`_director` suffix. 9 clips x 2 paths = 18 tasks, 54 takes per model.
 
 ## Output contract
 - `data/tasks.json` — final version, schema frozen, consumed by both Generation and Grading
