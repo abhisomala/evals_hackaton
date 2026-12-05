@@ -49,7 +49,7 @@
   tr:last-child td { border-bottom: 0; }
   th { background: #f4f2ec; font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
-  th { white-space: nowrap; }
+  th, td > code:first-child { white-space: nowrap; }
   tr.total td { font-weight: 700; background: #f8f6f1; }
   tr.total td:first-child { white-space: nowrap; }
 
@@ -98,10 +98,11 @@
 
   <div class="tldr">
     <strong class="label">TL;DR</strong>
-    Across 20 clips and 3 rounds of compounding director notes, <code>eleven_v3</code> keeps lip-sync lock tight
-    (LSE-D 12.5 on generated audio vs. 12.8 on silence, close to the clean-audio reference) but follows new notes
-    inconsistently: "louder" is dropped 5 of 6 times it's requested, evidence the model applies its own loudness
-    normalization regardless of instruction.
+    We gave four voice models three rounds of compounding director notes on 9 CREMA-D clips (54 takes per model) and
+    scored every take for whether it kept the notes and still lip-synced to the original footage. No model is reliably
+    directable. <code>indextts2</code> scores best (directability 0.498), and its lip-sync confidence comes close to the
+    original soundtrack. For every model, though, 37 to 41 of 54 takes only line up with the mouth after the audio is shifted
+    8 or more frames (about a third of a second).
   </div>
 
 
@@ -122,7 +123,7 @@
 
   <section id="task">
     <h2><span class="num">2</span>Task design</h2>
-    <p><strong>Data.</strong> 20 clips drawn from CREMA-D: 3 actors, the 3 longest sentences, 3 emotions.</p>
+    <p><strong>Data.</strong> 9 clips drawn from CREMA-D (3 actors), each run once with literal notes and once with director notes: 18 tasks × 3 rounds = 54 takes per model.</p>
     <p><strong>Task.</strong> Each clip gets 3 rounds of director notes. Each round's instruction restates every note
     from the rounds before it, so the model always has the full note history in front of it. It is never asked to recall
     something it wasn't told in this call.</p>
@@ -190,9 +191,9 @@
     <div class="pillars">
       <div class="pillar ret">
         <h3>Retention</h3>
-        Each round is scored against the one before it using librosa acoustic features (pitch, energy, rate) and SpeechBrain
-        ECAPA-TDNN speaker similarity. A Whisper transcript check (<code>same_words</code>) confirms the model didn't quietly
-        rewrite the line while chasing the new note.
+        Each take is scored against the original clip: did it gain every trait asked for so far, measured with librosa acoustic
+        features (pitch, energy, rate) and SpeechBrain ECAPA-TDNN speaker similarity. A Whisper transcript check
+        (<code>same_words</code>) confirms the model didn't quietly rewrite the line while chasing the new note.
       </div>
       <div class="pillar lock">
         <h3>Lock</h3>
@@ -202,8 +203,9 @@
       <div class="pillar dir">
         <h3>Directability</h3>
         One headline number: the mean of retention and a normalized lock score,
-        <code>clip((LSE-C − 0.82) / (5.04 − 0.82), 0, 1)</code>. 0.82 is silence's LSE-C; 5.04 is a take matched to its own
-        original soundtrack.
+        <code>clip((LSE-C − 0.82) / (5.04 − 0.82), 0, 1) × max(0, 1 − |offset| / 15)</code>. 0.82 is silence's LSE-C;
+        5.04 is a take matched to its own original soundtrack. The offset factor removes lock credit from audio that only syncs
+        after SyncNet shifts it against the picture, reaching zero at 15 frames (0.6 s).
       </div>
     </div>
     <p><strong>Pause scoring.</strong> For notes like "pause after 'way'", we take word-level timestamps from Whisper and then
@@ -212,48 +214,60 @@
   </section>
 
   <section id="results">
-    <h2><span class="num">5</span>Results <span class="pill">eleven_v3</span></h2>
+    <h2><span class="num">5</span>Results</h2>
+    <p>All four models, 54 takes each, ranked by directability. "Before penalty" is the same score without the
+    offset factor.</p>
     <div class="wrap"><table>
-      <thead><tr><th>Round</th><th class="n">Retention</th><th class="n">LSE-D ↓</th><th class="n">LSE-C ↑</th><th class="n">Fits duration</th><th class="n">Same words</th><th class="n">Directability</th></tr></thead>
+      <thead><tr><th>Model</th><th class="n">Directability</th><th class="n">Before penalty</th><th class="n">Retention</th><th class="n">LSE-C ↑</th><th class="n">Takes off by ≥ 8 frames</th></tr></thead>
       <tbody>
-        <tr><td>Round 1</td><td class="n">1.00 <small>(baseline)</small></td><td class="n">12.13</td><td class="n">3.31</td><td class="n">40%</td><td class="n">0.99</td><td class="n">0.789 <small>(lock only)</small></td></tr>
-        <tr><td>Round 2</td><td class="n">0.724</td><td class="n">12.50</td><td class="n">3.08</td><td class="n">35%</td><td class="n">0.99</td><td class="n">0.622</td></tr>
-        <tr><td>Round 3</td><td class="n">0.788</td><td class="n">12.96</td><td class="n">2.63</td><td class="n">70%</td><td class="n">1.00</td><td class="n">0.609</td></tr>
-        <tr class="total"><td>Overall (rounds 2–3)</td><td class="n">0.756</td><td class="n">12.53</td><td class="n">3.01</td><td class="n">48%</td><td class="n">1.00</td><td class="n">0.616</td></tr>
+        <tr class="total"><td><code>indextts2</code></td><td class="n">0.498</td><td class="n">0.717</td><td class="n">0.674</td><td class="n">4.90</td><td class="n">37 / 54</td></tr>
+        <tr><td><code>step-audio-editx</code></td><td class="n">0.419</td><td class="n">0.587</td><td class="n">0.661</td><td class="n">3.11</td><td class="n">38 / 54</td></tr>
+        <tr><td><code>eleven_v4</code></td><td class="n">0.396</td><td class="n">0.555</td><td class="n">0.643</td><td class="n">2.80</td><td class="n">40 / 54</td></tr>
+        <tr><td><code>eleven_v3</code></td><td class="n">0.385</td><td class="n">0.562</td><td class="n">0.635</td><td class="n">2.93</td><td class="n">41 / 54</td></tr>
       </tbody>
     </table></div>
 
-    <h3>Directability by round</h3>
+    <h3>Directability by model</h3>
     <div class="bars">
-      <div class="bar-row"><span>Round 1</span><div class="bar-track"><div class="bar-fill r1" style="width:78.9%"></div></div><span class="val">0.789</span></div>
-      <div class="bar-row"><span>Round 2</span><div class="bar-track"><div class="bar-fill" style="width:62.2%"></div></div><span class="val">0.622</span></div>
-      <div class="bar-row"><span>Round 3</span><div class="bar-track"><div class="bar-fill" style="width:60.9%"></div></div><span class="val">0.609</span></div>
+      <div class="bar-row"><span>indextts2</span><div class="bar-track"><div class="bar-fill" style="width:49.8%"></div></div><span class="val">0.498</span></div>
+      <div class="bar-row"><span>step-audio</span><div class="bar-track"><div class="bar-fill r1" style="width:41.9%"></div></div><span class="val">0.419</span></div>
+      <div class="bar-row"><span>eleven_v4</span><div class="bar-track"><div class="bar-fill r1" style="width:39.6%"></div></div><span class="val">0.396</span></div>
+      <div class="bar-row"><span>eleven_v3</span><div class="bar-track"><div class="bar-fill r1" style="width:38.5%"></div></div><span class="val">0.385</span></div>
     </div>
-    <p class="caption">Round 1 has no prior take to retain, so its score reflects lock only.</p>
+    <p class="caption">Scale 0 to 1. A perfect score means every note was kept and the take syncs like the original recording.</p>
+
+    <h3>Literal vs. director notes</h3>
+    <div class="wrap"><table>
+      <thead><tr><th>Model</th><th class="n">Literal</th><th class="n">Director</th></tr></thead>
+      <tbody>
+        <tr><td><code>indextts2</code></td><td class="n">0.479</td><td class="n">0.516</td></tr>
+        <tr><td><code>step-audio-editx</code></td><td class="n">0.390</td><td class="n">0.447</td></tr>
+        <tr><td><code>eleven_v4</code></td><td class="n">0.392</td><td class="n">0.399</td></tr>
+        <tr><td><code>eleven_v3</code></td><td class="n">0.389</td><td class="n">0.381</td></tr>
+      </tbody>
+    </table></div>
 
     <h3>Findings</h3>
     <ul class="findings">
-      <li><strong>Holding more notes costs sync.</strong> Retention improves from round 2 to round 3 (0.724 → 0.788) while
-      lip-sync confidence drops (LSE-C 3.08 → 2.63).</li>
-      <li><strong>The line itself stays intact.</strong> <code>same_words</code> stays at 0.99–1.00 across all rounds, so retention
-      drops reflect real acoustic and prosodic misses, not the model rewriting the line.</li>
-      <li><strong>Pauses separate cleanly.</strong> Pause scoring passes 39/39: requested pauses measure 0.21–1.20 s of silence,
-      takes with no pause note measure 0.05 s or less.</li>
-      <li><strong>"Louder" mostly doesn't happen.</strong> The louder note fails 5 of 6 times. We apply no loudness normalization
-      ourselves, which points to normalization in the model or API.</li>
+      <li><strong>IndexTTS2 leads on both pillars.</strong> It has the highest retention (0.674) and the highest lip-sync
+      confidence (LSE-C 4.90, against 5.04 for the original soundtrack).</li>
+      <li><strong>Most takes are out of sync.</strong> Across all four models, 37 to 41 of 54 takes only match the mouth after a
+      shift of 8 or more frames. Penalizing that offset lowers every model's score by 0.16 to 0.22.</li>
+      <li><strong>ElevenLabs v3 and v4 are effectively tied</strong> (0.385 vs. 0.396) on byte-identical requests, and both
+      rank last.</li>
+      <li><strong>Director notes don't hurt.</strong> No model scores worse on director notes than on literal ones by more than
+      0.01. <code>indextts2</code> and <code>step-audio-editx</code> score higher on director notes.</li>
     </ul>
-    <p class="caption">Scored results above are for <code>eleven_v3</code>. Generations for <code>eleven_v4</code>,
-    <code>step-audio-editx</code> and <code>indextts2</code> are complete; cross-model scoring is in progress.</p>
   </section>
 
   <section id="limitations">
     <h2><span class="num">6</span>Limitations</h2>
     <ul>
-      <li>Round 1's retention is a fixed 1.0 baseline, not an earned score. Any drop to rounds 2–3 is a drop from a perfect baseline, not a measured peak.</li>
       <li>Literal vs. director style is tracked and compared post hoc; the grader applies the same thresholds to both.</li>
       <li>Duration tolerance is a flat 0.5 s. Every clip is under 3.33 s, so a percentage-based tolerance never exceeded that floor anyway.</li>
       <li>Each round restates every prior note. This tests following a compounding set of <em>explicit</em> instructions, not recall across stateless API calls, the same framing used by Audio MultiChallenge and Meeseeks.</li>
-      <li>Scored results currently cover a single model.</li>
+      <li>Only <code>indextts2</code> receives director notes verbatim; the other three get them pre-interpreted into the trait they target, so their director scores measure execution, not understanding.</li>
+      <li>9 source clips from 3 actors is a small sample; differences of a few hundredths between models are within noise.</li>
     </ul>
   </section>
 
@@ -266,7 +280,7 @@
     </ul>
 
     <h3>Reproduce</h3>
-<pre><code>python generation/generate.py --tasks data/tasks.json --model eleven_v3 --out generation/outputs/
+<pre><code>python generation/generate.py --tasks data/tasks.json --model &lt;model_id&gt; --out generation/outputs/
 python grading/score.py --generated generation/outputs/ --tasks data/tasks.json --out grading/results.csv</code></pre>
   </section>
 
