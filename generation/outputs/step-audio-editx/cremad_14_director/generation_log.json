@@ -30,9 +30,9 @@
       "how": "round 1 edits the actor's original audio from data/clips/1015_IOM_ANG_XX.mp4"
     },
     "output": "generation/outputs/step-audio-editx/cremad_14_director/round_1.wav",
-    "duration_sec": 1.8,
+    "duration_sec": 1.56,
     "target_duration_sec": 2.64,
-    "generated_at": "2026-12-05T21:40:43+00:00"
+    "generated_at": "2026-12-05T21:55:18+00:00"
   },
   {
     "round": 2,
@@ -68,9 +68,9 @@
       "how": "this round edits the previous take"
     },
     "output": "generation/outputs/step-audio-editx/cremad_14_director/round_2.wav",
-    "duration_sec": 1.8,
+    "duration_sec": 1.68,
     "target_duration_sec": 2.64,
-    "generated_at": "2026-12-05T21:40:45+00:00"
+    "generated_at": "2026-12-05T21:55:21+00:00"
   },
   {
     "round": 3,
@@ -108,8 +108,8 @@
       "how": "this round edits the previous take"
     },
     "output": "generation/outputs/step-audio-editx/cremad_14_director/round_3.wav",
-    "duration_sec": 2.28,
+    "duration_sec": 3.12,
     "target_duration_sec": 2.64,
-    "generated_at": "2026-12-05T21:40:47+00:00"
+    "generated_at": "2026-12-05T21:55:24+00:00"
   }
 ]

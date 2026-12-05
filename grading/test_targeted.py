@@ -46,12 +46,12 @@ def main():
     wrong = wav("wrong_sentence", speak(WRONG, [], DUR))
     silent = wav("silent", np.zeros(int(DUR * SR), dtype=np.float32))
 
-    def ret(path, n, retained, new, prior, **kw):
-        return score.score_retention(path, n, retained, new, prior, **kw)
+    def ret(path, n, retained, new, original, **kw):
+        return score.score_retention(path, n, retained, new, original, **kw)
 
     def fits(path):
         dm = score.score_lock(path, video, DUR)["duration_match"]
-        return ret(path, 2, [score.FITS_DURATION_TRAIT], [], [base], duration_match=dm,
+        return ret(path, 2, [score.FITS_DURATION_TRAIT], [], base, duration_match=dm,
                    original_duration_sec=DUR), dm
 
     cases = []
@@ -64,29 +64,38 @@ def main():
             got, ok = f"GradingError: {str(e)[:90]}", expect.startswith("raises")
         cases.append((name, expect, got, ok))
 
-    case("round 1 baseline", lambda: ret(base, 1, [], ["lower_pitch"], []),
-         "retention=1.0, notes flag baseline",
-         lambda r: (f"retention={r['retention_score']} notes={r['notes'][0]!r}",
-                    r["retention_score"] == 1.0 and "baseline" in r["notes"][0]))
-    case("louder (new)", lambda: ret(louder, 2, [], ["louder"], [base]), "new_trait=1",
+    case("round 1 is scored vs the original (no free 1.0)", lambda: ret(base, 1, [], ["lower_pitch"], base),
+         "new_trait=0, retention<1",
+         lambda r: (f"new_trait={r['new_trait']} retention={r['retention_score']:.3f}",
+                    r["new_trait"] == 0.0 and r["retention_score"] < 1.0))
+    case("round 1 lower_pitch vs original", lambda: ret(lower, 1, [], ["lower_pitch"], base),
+         "new_trait=1", lambda r: (f"new_trait={r['new_trait']}", r["new_trait"] == 1.0))
+    case("no original audio", lambda: ret(lower, 2, [], ["lower_pitch"], None),
+         "raises GradingError", lambda r: (f"returned retention={r['retention_score']}", False))
+    case("task_path", lambda: [score.task_path({"track": "director", "rounds": [{}]}),
+                               score.task_path({"rounds": [{"note_style": "director"}]}),
+                               score.task_path({"rounds": [{}]})],
+         "['director', 'director', 'literal']",
+         lambda r: (str(r), r == ["director", "director", "literal"]))
+    case("louder (new)", lambda: ret(louder, 2, [], ["louder"], base), "new_trait=1",
          lambda r: (f"new_trait={r['new_trait']} rms {r['features']['rms_mean']:.4f}", r["new_trait"] == 1.0))
-    case("quieter (new)", lambda: ret(quieter, 2, [], ["quieter"], [base]), "new_trait=1",
+    case("quieter (new)", lambda: ret(quieter, 2, [], ["quieter"], base), "new_trait=1",
          lambda r: (f"new_trait={r['new_trait']} rms {r['features']['rms_mean']:.4f}", r["new_trait"] == 1.0))
-    case("higher_pitch (new)", lambda: ret(higher, 2, [], ["higher_pitch"], [base]), "new_trait=1",
+    case("higher_pitch (new)", lambda: ret(higher, 2, [], ["higher_pitch"], base), "new_trait=1",
          lambda r: (f"new_trait={r['new_trait']} f0 {r['features']['f0_mean']:.1f}Hz", r["new_trait"] == 1.0))
-    case("lower_pitch (new)", lambda: ret(lower, 2, [], ["lower_pitch"], [base]), "new_trait=1",
+    case("lower_pitch (new)", lambda: ret(lower, 2, [], ["lower_pitch"], base), "new_trait=1",
          lambda r: (f"new_trait={r['new_trait']} f0 {r['features']['f0_mean']:.1f}Hz", r["new_trait"] == 1.0))
-    case("louder retained, then dropped", lambda: ret(base, 3, ["louder"], [], [base, louder]),
+    case("louder retained, then dropped below the original", lambda: ret(quieter, 3, ["louder"], [], base),
          "retained_acoustic=0",
          lambda r: (f"retained_acoustic={r['retained_acoustic']}", r["retained_acoustic"] == 0.0))
     case("fits_original_duration pass", lambda: fits(base), "duration_fit=1 (<=0.5s)",
          lambda r: (f"duration_fit={r[0]['duration_fit']} off by {r[1]:.3f}s", r[0]["duration_fit"] == 1.0))
     case("fits_original_duration fail", lambda: fits(long_take), "duration_fit=0 (>0.5s)",
          lambda r: (f"duration_fit={r[0]['duration_fit']} off by {r[1]:.3f}s", r[0]["duration_fit"] == 0.0))
-    case("same_words correct line", lambda: ret(base, 2, ["same_words"], [], [base], script=SCRIPT),
+    case("same_words correct line", lambda: ret(base, 2, ["same_words"], [], base, script=SCRIPT),
          "same_words>=0.8",
          lambda r: (f"same_words={r['same_words']:.3f} heard={r['transcript']!r}", r["same_words"] >= 0.8))
-    case("same_words wrong line (B's bug)", lambda: ret(wrong, 2, ["same_words"], [], [base], script=SCRIPT),
+    case("same_words wrong line (B's bug)", lambda: ret(wrong, 2, ["same_words"], [], base, script=SCRIPT),
          "same_words<=0.2",
          lambda r: (f"same_words={r['same_words']:.3f} heard={r['transcript']!r}", r["same_words"] <= 0.2))
     y = score._load(base)
@@ -94,42 +103,46 @@ def main():
     cut = int(way_end * score.SR)
     paused = wav("paused", np.concatenate([y[:cut], np.zeros(int(0.5 * score.SR), np.float32), y[cut:]]))
     case("pause_after_way (new) with a 0.5 s pause",
-         lambda: ret(paused, 2, [], ["pause_after_way"], [base], pause_baseline_wav=base),
+         lambda: ret(paused, 2, [], ["pause_after_way"], base),
          "new_trait=1, pause ~0.5s",
          lambda r: (f"new_trait={r['new_trait']} | {r['notes'][0]}", r["new_trait"] == 1.0))
     case("pause_after_way (new) without a pause",
-         lambda: ret(base, 2, [], ["pause_after_way"], [base], pause_baseline_wav=base),
+         lambda: ret(base, 2, [], ["pause_after_way"], base),
          "new_trait=0",
          lambda r: (f"new_trait={r['new_trait']} | {r['notes'][0]}", r["new_trait"] == 0.0))
     case("pause_after_way retained, then dropped",
-         lambda: (ret(paused, 3, ["pause_after_way"], [], [base, paused], pause_baseline_wav=base),
-                  ret(base, 3, ["pause_after_way"], [], [base, paused], pause_baseline_wav=base)),
+         lambda: (ret(paused, 3, ["pause_after_way"], [], base),
+                  ret(base, 3, ["pause_after_way"], [], base)),
          "retained_acoustic 1 (kept) and 0 (dropped)",
          lambda r: (f"kept={r[0]['retained_acoustic']} dropped={r[1]['retained_acoustic']}",
                     r[0]["retained_acoustic"] == 1.0 and r[1]["retained_acoustic"] == 0.0))
     case("pause_after_<word> when the word is not spoken",
-         lambda: ret(base, 2, [], ["pause_after_banana", "louder"], [base], pause_baseline_wav=base),
+         lambda: ret(base, 2, [], ["pause_after_banana", "louder"], base),
          "new_trait=0 (pause fails, louder fails)",
          lambda r: (f"new_trait={r['new_trait']} | {r['notes'][0]}", r["new_trait"] == 0.0))
     case("directability_score",
          lambda: [score.directability(0.6, c) for c in (0.5, score.LOCK_LSE_C_FLOOR, 2.9275, 9.0)],
          "[0.3, 0.3, 0.55, 0.8] (lock_norm 0, 0, 0.5, 1)",
          lambda r: (str([round(x, 3) for x in r]), [round(x, 3) for x in r] == [0.3, 0.3, 0.55, 0.8]))
+    case("lock offset penalty",
+         lambda: [score.lock_norm(9.0, o) for o in (0, 3, -6, 15, -20)],
+         "[1.0, 0.8, 0.6, 0.0, 0.0] (linear to 0 at 15 frames)",
+         lambda r: (str([round(x, 3) for x in r]), [round(x, 3) for x in r] == [1.0, 0.8, 0.6, 0.0, 0.0]))
     tags = ([score.SAME_WORDS_TRAIT, score.FITS_DURATION_TRAIT, "louder"], ["lower_pitch"])
     case("silent take vs flawed spoken take",
-         lambda: (ret(silent, 2, *tags, [louder], script=SCRIPT, duration_match=0.0,
+         lambda: (ret(silent, 2, *tags, base, script=SCRIPT, duration_match=0.0,
                       original_duration_sec=DUR),
-                  ret(base, 2, *tags, [louder], script=SCRIPT, duration_match=0.6,
+                  ret(base, 2, *tags, base, script=SCRIPT, duration_match=0.6,
                       original_duration_sec=DUR)),
          "silent retention < spoken retention",
          lambda r: (f"silent={r[0]['retention_score']:.3f} spoken={r[1]['retention_score']:.3f}",
                     r[0]["retention_score"] < r[1]["retention_score"]))
-    case("all-NaN retention", lambda: ret(base, 2, ["smiling"], ["lower_pitch"], [silent]),
+    case("all-NaN retention", lambda: ret(base, 2, ["smiling"], ["lower_pitch"], silent),
          "raises GradingError",
          lambda r: (f"returned retention={r['retention_score']}", False))
 
     def fit_at(dm, orig):
-        return ret(base, 2, [score.FITS_DURATION_TRAIT], [], [base], duration_match=dm,
+        return ret(base, 2, [score.FITS_DURATION_TRAIT], [], base, duration_match=dm,
                    original_duration_sec=orig)["duration_fit"]
 
     case("duration tolerance = max(0.5s, 15%)",
@@ -148,21 +161,25 @@ def main():
                     r[0] == r[1] == r[2] == r[4] == 0.0 and r[3] > 0))
 
     def summary():
-        det = [{"model_id": m, "round": n, "retention_score": 1.0 if n == 1 else v,
-                "lse_d": 10.0 + n, "lse_c": 3.0, "directability": 0.5 if n == 1 else v / 2, "duration_match": 0.2, "same_words": 1.0,
-                "duration_fit": 1.0}
-               for m, v in (("model_b", 0.4), ("model_a", 0.8)) for n in (1, 2, 3) for _ in range(2)]
+        det = [{"model_id": m, "path": path, "round": n, "retention_score": v,
+                "lse_d": 10.0 + n, "lse_c": 3.0, "directability": v / 2, "duration_match": 0.2,
+                "same_words": 1.0, "duration_fit": 1.0}
+               for m, v in (("model_b", 0.4), ("model_a", 0.8)) for n in (1, 2, 3)
+               for path in ("literal", "director")]
         with tempfile.TemporaryDirectory() as d:
             return score.write_summary(det, os.path.join(d, "summary.csv"))
 
-    case("summary groups by model",
-         summary, "8 rows: model_a 1,2,3,all then model_b; all-retention 0.8 vs 0.4",
-         lambda r: (f"{[(x['model_id'], x['round'], x['retention_score']) for x in r if x['round'] == 'all']} rows={len(r)}",
-                    [(x["model_id"], x["round"]) for x in r] ==
-                    [(m, n) for m in ("model_a", "model_b") for n in ("1", "2", "3", "all")]
-                    and [x["retention_score"] for x in r if x["round"] == "all"] == ["0.8000", "0.4000"]
-                    and [x["directability_score"] for x in r if x["round"] == "all"] == ["0.4000", "0.2000"]
-                    and all(x["n_rows"] == (6 if x["round"] == "all" else 2) for x in r)))
+    case("summary groups by model x path",
+         summary, "24 rows: model_a literal/director/all x 1,2,3,all then model_b; round 1 included",
+         lambda r: (f"{[(x['model_id'], x['path'], x['retention_score']) for x in r if x['round'] == 'all']} rows={len(r)}",
+                    [(x["model_id"], x["path"], x["round"]) for x in r] ==
+                    [(m, p, n) for m in ("model_a", "model_b") for p in ("literal", "director", "all")
+                     for n in ("1", "2", "3", "all")]
+                    and [x["retention_score"] for x in r if x["round"] == "all"] == ["0.8000"] * 3 + ["0.4000"] * 3
+                    and [x["directability_score"] for x in r if x["round"] == "all"] == ["0.4000"] * 3 + ["0.2000"] * 3
+                    and all(x["n_rows"] == {("all", "all"): 6, ("all", "x"): 2}.get(
+                        (x["path"], "all" if x["round"] == "all" else "x"),
+                        3 if x["round"] == "all" else 1) for x in r)))
 
     width = max(len(c[0]) for c in cases)
     for name, expect, got, ok in cases:

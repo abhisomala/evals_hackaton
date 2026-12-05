@@ -27,9 +27,9 @@
       "how": "round 1 edits the actor's original audio from data/clips/1015_ITH_NEU_XX.mp4"
     },
     "output": "generation/outputs/step-audio-editx/cremad_09_literal/round_1.wav",
-    "duration_sec": 2.16,
+    "duration_sec": 2.04,
     "target_duration_sec": 2.77,
-    "generated_at": "2026-12-05T21:40:06+00:00"
+    "generated_at": "2026-12-05T21:49:21+00:00"
   },
   {
     "round": 2,
@@ -63,7 +63,7 @@
     "output": "generation/outputs/step-audio-editx/cremad_09_literal/round_2.wav",
     "duration_sec": 1.92,
     "target_duration_sec": 2.77,
-    "generated_at": "2026-12-05T21:40:09+00:00"
+    "generated_at": "2026-12-05T21:49:23+00:00"
   },
   {
     "round": 3,
@@ -96,8 +96,8 @@
       "how": "this round edits the previous take"
     },
     "output": "generation/outputs/step-audio-editx/cremad_09_literal/round_3.wav",
-    "duration_sec": 2.4,
+    "duration_sec": 2.64,
     "target_duration_sec": 2.77,
-    "generated_at": "2026-12-05T21:40:11+00:00"
+    "generated_at": "2026-12-05T21:49:26+00:00"
   }
 ]

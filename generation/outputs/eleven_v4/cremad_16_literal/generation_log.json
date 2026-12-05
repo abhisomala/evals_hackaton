@@ -28,9 +28,9 @@
       "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
     },
     "output": "generation/outputs/eleven_v4/cremad_16_literal/round_1.wav",
-    "duration_sec": 2.08,
+    "duration_sec": 2.16,
     "target_duration_sec": 2.48,
-    "generated_at": "2026-12-05T21:37:56+00:00"
+    "generated_at": "2026-12-05T21:47:31+00:00"
   },
   {
     "round": 2,
@@ -65,7 +65,7 @@
     "output": "generation/outputs/eleven_v4/cremad_16_literal/round_2.wav",
     "duration_sec": 1.92,
     "target_duration_sec": 2.48,
-    "generated_at": "2026-12-05T21:37:56+00:00"
+    "generated_at": "2026-12-05T21:47:31+00:00"
   },
   {
     "round": 3,
@@ -101,8 +101,8 @@
       "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
     },
     "output": "generation/outputs/eleven_v4/cremad_16_literal/round_3.wav",
-    "duration_sec": 2.56,
+    "duration_sec": 2.48,
     "target_duration_sec": 2.48,
-    "generated_at": "2026-12-05T21:37:57+00:00"
+    "generated_at": "2026-12-05T21:47:32+00:00"
   }
 ]
