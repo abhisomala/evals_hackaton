@@ -44,7 +44,9 @@ SAMPLE_RATE = 24000  # Step-Audio-EditX always returns 24 kHz
 # nvidia-cuda-nvrtc-cu12>=12.8 and torch>=2.9.1 (built for CUDA 12.8).
 image = (
     modal.Image.from_registry("nvidia/cuda:12.8.1-cudnn-runtime-ubuntu22.04", add_python="3.12")
-    .apt_install("git", "git-lfs", "ffmpeg", "sox", "libsox-dev", "build-essential", "curl")
+    # clang: Modal's bundled Python compiles C extensions with clang, and some locked packages
+    # (e.g. hdbscan) ship no Linux wheel, so they build from source.
+    .apt_install("git", "git-lfs", "ffmpeg", "sox", "libsox-dev", "build-essential", "clang", "curl")
     .pip_install("uv")
     .run_commands(
         f"git clone {REPO_URL} {REPO_DIR}",
