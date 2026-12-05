@@ -440,9 +440,7 @@ def _check_syncnet_setup():
         os.path.join(SYNCNET_DIR, "detectors", "s3fd", "weights", "sfd_face.pth"),
     ]
     missing = [p for p in required if not os.path.exists(p)]
-    if missing and skip_missing:
-        logger.warning("skipping %d missing inputs (--skip-missing)", len(missing))
-    elif missing:
+    if missing:
         raise GradingError(
             "SyncNet setup incomplete, refusing to score Lock. Missing: " + ", ".join(missing)
         )
@@ -690,7 +688,7 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
     with open(tasks_json_path) as f:
         tasks = json.load(f)["tasks"]
 
-    missing = []
+    missing, missing_takes = [], []
     for task in tasks:
         video = video_path_for(clips_dir, task)
         if not os.path.isfile(video):
@@ -699,11 +697,15 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
             for rnd in task["rounds"]:
                 p = wav_path_for(outputs_dir, model_id, task["clip_id"], rnd["round"])
                 if not os.path.isfile(p):
-                    missing.append(p)
+                    missing_takes.append(p)
         tagged = {t for r in task["rounds"]
                   for t in r["expected_retained_traits"] + r["expected_new_traits"]}
         if SAME_WORDS_TRAIT in tagged and not task_script(task):
             missing.append(f"tasks.json script for {task['clip_id']} (needed for same_words)")
+    if missing_takes and skip_missing:
+        logger.warning("skipping %d missing takes (--skip-missing)", len(missing_takes))
+    else:
+        missing += missing_takes
     if missing:
         raise GradingError("missing expected inputs:\n  " + "\n  ".join(sorted(set(missing))))
     _check_syncnet_setup()
