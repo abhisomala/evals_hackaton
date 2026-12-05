@@ -811,6 +811,8 @@ def recompute_directability(results_paths):
 
 def summarize_results(results_paths, summary_path):
     """Merge per-model results CSVs into one summary (no rescoring)."""
+    if os.path.realpath(summary_path) in {os.path.realpath(p) for p in results_paths}:
+        raise GradingError(f"--summary would overwrite an input results CSV: {summary_path}")
     def num(x):
         return float(x) if x not in ("", None) else math.nan
     detail = []
