@@ -32,16 +32,27 @@ python grading/score.py --outputs-dir grading/placeholder/outputs \
 Every folder in `generation/outputs/` is treated as a model_id (override with `--models`).
 The script exits non-zero and lists every missing wav/mp4 before scoring anything.
 
-Requirements: `pip install -r requirements.txt`, plus SyncNet at `../syncnet_python/`
+Requirements: `pip install -r requirements.txt -r grading/requirements.txt` (Whisper + jiwer),
+plus SyncNet at `../syncnet_python/`
 (weights from `download_model.sh`) with its conda env from `environment-cpu.yml`.
 Override paths with `SYNCNET_DIR` / `SYNCNET_PYTHON` (default `~/miniforge3/envs/syncnet/bin/python`).
+Whisper model: `WHISPER_MODEL` (default `base.en`). `make_placeholders.py` also needs `espeak-ng`.
 
 ## Metrics
 - **retention_score** (0-1): round 1 = 1.0 baseline (flagged in notes). Round n>1 = mean of
   `retained_acoustic` (retained-trait features did not regress >10% vs round n-1; features a
   new trait targets are exempt), `new_trait` (new-trait features moved >=5% the expected way
-  vs round n-1) and `ecapa_sim` (mean ECAPA-TDNN cosine to all prior rounds). Sub-scores are
-  in notes. Trait -> feature map is `TRAIT_FEATURES` in score.py; unmapped tags are flagged.
+  vs round n-1), `embedding_similarity` (mean ECAPA-TDNN cosine to all prior rounds), plus,
+  when tagged, `same_words` and `duration_fit` (below). Sub-scores are in notes. Trait ->
+  feature map is `TRAIT_FEATURES` in score.py (`louder`/`quieter` = RMS up/down,
+  `higher_pitch`/`lower_pitch` = mean F0 up/down); unmapped tags are flagged.
+  - `same_words`: Whisper transcript vs the task's `script`, scored `max(0, 1 - WER)` (jiwer,
+    lowercased, punctuation stripped). Silent takes are not transcribed (WER = 1).
+  - `fits_original_duration`: `duration_fit` = 1 if Lock's `duration_match` <= 0.25 s
+    (~6 frames at 25 fps, ~10% of a 2.4-3.3 s clip), else 0.
+  - In round 1 both are computed and written to notes, but retention_score stays 1.0.
+  - `pause_after_<word>` is intentionally not scored: notes say `pause_after_<word>: not
+    scored, deferred` (needs word timestamps).
 - **lipsync_lse_d / lipsync_lse_c**: the wav is muxed onto the ORIGINAL clip video, then
   SyncNet `run_pipeline.py` + `run_syncnet.py` run on it; LSE-D/LSE-C are recomputed from
   `activesd.pckl` exactly as `SyncNetInstance.evaluate` does (lower D / higher C = better sync).

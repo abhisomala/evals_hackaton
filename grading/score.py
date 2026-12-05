@@ -12,11 +12,13 @@ import logging
 import math
 import os
 import pickle
+import re
 import subprocess
 import sys
 import tempfile
 from functools import lru_cache
 
+import jiwer
 import librosa
 import numpy as np
 
@@ -37,6 +39,8 @@ ECAPA_SAVEDIR = os.environ.get(
     "ECAPA_SAVEDIR", os.path.expanduser("~/.cache/evals_hackaton/spkrec-ecapa-voxceleb")
 )
 
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base.en")
+
 RESULT_COLUMNS = [
     "model_id", "clip_id", "round", "retention_score",
     "lipsync_lse_d", "lipsync_lse_c", "duration_match", "notes",
@@ -51,7 +55,18 @@ TRAIT_FEATURES = {
     "faster_pace": [("speaking_rate", +1)],
     "hesitant": [("pause_ratio", +1), ("speaking_rate", -1)],
     "warmth": [("spectral_centroid", -1)],
+    "louder": [("rms_mean", +1)],
+    "quieter": [("rms_mean", -1)],
+    "higher_pitch": [("f0_mean", +1)],
+    "lower_pitch": [("f0_mean", -1)],
 }
+
+# Absolute (not round-over-round) checks.
+SAME_WORDS_TRAIT = "same_words"              # Whisper transcript vs task script, scored 1 - WER
+FITS_DURATION_TRAIT = "fits_original_duration"
+FITS_DURATION_TOL_SEC = 0.25                 # duration_match <= 0.25 s (~6 frames @ 25 fps) fits
+# Word-level pause placement needs word timestamps; intentionally out of scope for now.
+DEFERRED_TRAIT = re.compile(r"pause_after_\w+")
 
 # Change thresholds vs the previous round (relative; absolute for ABSOLUTE_CHANGE_FEATURES).
 NEW_TRAIT_MIN_CHANGE = 0.05   # new trait must move its feature >= 5% in the expected direction
@@ -145,9 +160,39 @@ def _change(feat, cur, prev):
     return (cur - prev) / abs(prev)
 
 
+@lru_cache(maxsize=1)
+def _whisper():
+    import whisper
+    return whisper.load_model(WHISPER_MODEL, device="cpu")
+
+
+@lru_cache(maxsize=None)
+def transcribe(wav_path):
+    """Plain Whisper transcription. Digital silence / no speech -> "" (Whisper hallucinates on it)."""
+    if math.isnan(acoustic_features(wav_path)["rms_mean"]):
+        return ""
+    out = _whisper().transcribe(wav_path, language="en", fp16=False, temperature=0.0,
+                                condition_on_previous_text=False)
+    return out["text"].strip()
+
+
+_WER_TRANSFORM = jiwer.Compose([
+    jiwer.ToLowerCase(), jiwer.RemovePunctuation(), jiwer.RemoveMultipleSpaces(),
+    jiwer.Strip(), jiwer.ReduceToListOfListOfWords(),
+])
+
+
+def word_error_rate(reference, hypothesis):
+    if not _WER_TRANSFORM(hypothesis)[0]:
+        return 1.0
+    return float(jiwer.wer(reference, hypothesis, reference_transform=_WER_TRANSFORM,
+                           hypothesis_transform=_WER_TRANSFORM))
+
+
 # ---------------------------------------------------------------- retention
 
-def score_retention(wav_path, round_num, expected_retained, expected_new, prior_wav_paths):
+def score_retention(wav_path, round_num, expected_retained, expected_new, prior_wav_paths,
+                    script=None, duration_match=None):
     """Returns a dict of sub-scores; `retention_score` is the collapsed 0-1 summary value.
 
     Round 1 is a baseline (nothing to retain yet): retention_score=1.0, flagged in notes.
@@ -158,7 +203,12 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
       - new_trait: fraction of new-trait feature checks that moved >= NEW_TRAIT_MIN_CHANGE
         in the expected direction.
       - embedding_similarity: mean ECAPA cosine similarity to every prior round, clipped to [0,1].
+      - same_words (if tagged): max(0, 1 - WER) of the Whisper transcript vs `script`.
+      - duration_fit (if fits_original_duration is tagged): 1 if Lock's duration_match
+        <= FITS_DURATION_TOL_SEC else 0.
       retention_score = mean of the available sub-scores.
+    pause_after_<word> tags are not scored (deferred) and are listed as such in notes.
+    same_words / duration_fit are computed in round 1 too, but only reported in notes there.
     """
     feats = acoustic_features(wav_path)
     result = {
@@ -166,11 +216,36 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
         "retained_acoustic": math.nan,
         "new_trait": math.nan,
         "embedding_similarity": math.nan,
+        "same_words": math.nan,
+        "duration_fit": math.nan,
         "features": feats,
         "notes": [],
     }
 
-    unmapped = sorted({t for t in list(expected_retained) + list(expected_new) if t not in TRAIT_FEATURES})
+    all_traits = list(expected_retained) + list(expected_new)
+    for trait in sorted({t for t in all_traits if DEFERRED_TRAIT.fullmatch(t)}):
+        result["notes"].append(f"{trait}: not scored, deferred")
+    if SAME_WORDS_TRAIT in all_traits:
+        if not script:
+            raise GradingError(f"same_words is tagged but the task has no script: {wav_path}")
+        transcript = transcribe(wav_path)
+        wer = word_error_rate(script, transcript)
+        result["same_words"] = max(0.0, 1.0 - wer)
+        result["transcript"] = transcript
+        clean = re.sub(r"[;\n\r\"]", " ", transcript)
+        result["notes"].append(f'same_words: wer={wer:.3f} heard="{clean}"')
+    if FITS_DURATION_TRAIT in all_traits:
+        if duration_match is None or math.isnan(duration_match):
+            raise GradingError(f"fits_original_duration is tagged but no duration_match: {wav_path}")
+        fits = duration_match <= FITS_DURATION_TOL_SEC
+        result["duration_fit"] = 1.0 if fits else 0.0
+        result["notes"].append(
+            f"fits_original_duration: {'yes' if fits else 'no'} "
+            f"(off by {duration_match:.2f}s, tolerance {FITS_DURATION_TOL_SEC}s)")
+
+    special = {SAME_WORDS_TRAIT, FITS_DURATION_TRAIT}
+    unmapped = sorted({t for t in all_traits if t not in TRAIT_FEATURES and t not in special
+                       and not DEFERRED_TRAIT.fullmatch(t)})
     if unmapped:
         result["notes"].append("unmapped traits: " + "|".join(unmapped))
         logger.warning("%s: traits with no acoustic mapping: %s", wav_path, unmapped)
@@ -211,10 +286,13 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
     else:
         result["notes"].append("ecapa skipped: silent audio")
 
-    subs = [result[k] for k in ("retained_acoustic", "new_trait", "embedding_similarity")]
+    subs = [result[k] for k in SUB_SCORES]
     subs = [s for s in subs if not math.isnan(s)]
     result["retention_score"] = float(np.mean(subs)) if subs else math.nan
     return result
+
+
+SUB_SCORES = ("retained_acoustic", "new_trait", "embedding_similarity", "same_words", "duration_fit")
 
 
 # ---------------------------------------------------------------- lock
@@ -338,6 +416,10 @@ def _fmt(x):
     return "" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.4f}"
 
 
+def task_script(task):
+    return task.get("script") or task.get("line_text")
+
+
 def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=None):
     results_path = results_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "results.csv")
     with open(tasks_json_path) as f:
@@ -353,9 +435,16 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                 p = wav_path_for(outputs_dir, model_id, task["clip_id"], rnd["round"])
                 if not os.path.isfile(p):
                     missing.append(p)
+        tagged = {t for r in task["rounds"]
+                  for t in r["expected_retained_traits"] + r["expected_new_traits"]}
+        if SAME_WORDS_TRAIT in tagged and not task_script(task):
+            missing.append(f"tasks.json script for {task['clip_id']} (needed for same_words)")
     if missing:
         raise GradingError("missing expected inputs:\n  " + "\n  ".join(sorted(set(missing))))
     _check_syncnet_setup()
+    if any(SAME_WORDS_TRAIT in r["expected_retained_traits"] + r["expected_new_traits"]
+           for t in tasks for r in t["rounds"]):
+        _whisper()  # fail before scoring if Whisper can't load
 
     rows = []
     for model_id in model_ids:
@@ -368,15 +457,15 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                 n = rnd["round"]
                 wav = wav_path_for(outputs_dir, model_id, clip_id, n)
                 logger.info("scoring %s / %s / round %d", model_id, clip_id, n)
-                ret = score_retention(wav, n, rnd["expected_retained_traits"],
-                                      rnd["expected_new_traits"], list(prior))
                 lock = score_lock(wav, video, task["original_duration_sec"])
+                ret = score_retention(wav, n, rnd["expected_retained_traits"],
+                                      rnd["expected_new_traits"], list(prior),
+                                      script=task_script(task),
+                                      duration_match=lock["duration_match"])
                 notes = ret["notes"] + lock["notes"]
                 if n > 1:
-                    notes.append(
-                        "sub: retained_acoustic={} new_trait={} ecapa_sim={}".format(
-                            *(_fmt(ret[k]) or "n/a" for k in
-                              ("retained_acoustic", "new_trait", "embedding_similarity"))))
+                    notes.append("sub: " + " ".join(
+                        f"{k}={_fmt(ret[k]) or 'n/a'}" for k in SUB_SCORES))
                 rows.append({
                     "model_id": model_id,
                     "clip_id": clip_id,
