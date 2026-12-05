@@ -6,3 +6,5 @@ elevenlabs
 numpy
 pandas
 scipy
+httpx
+python-dotenv

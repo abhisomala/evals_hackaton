@@ -1,0 +1,874 @@
+#!/usr/bin/env python3
+"""Generation pipeline (Person B) for the Locked-Take Direction benchmark.
+
+For every model x clip in data/tasks.json, runs the director's notes round by round and
+writes one take per round. Each round is conditioned on the full note history (every prior
+instruction plus the new one), and on the previous take where the vendor API supports it.
+
+Output contract (see generation/spec.md):
+    generation/outputs/<model_id>/<clip_id>/round_<n>.wav
+    generation/outputs/<model_id>/<clip_id>/generation_log.json
+
+Usage:
+    python generation/generate.py                     # all Tier 1 models, all clips
+    python generation/generate.py --models eleven_v3  # one model
+    python generation/generate.py --dry-run           # print what would be sent, no API calls
+    python generation/generate.py --force             # regenerate clips that are already complete
+
+API keys come from the environment (or a repo-root .env): ELEVENLABS_API_KEY,
+OPENAI_API_KEY.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import wave
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+GEN_DIR = Path(__file__).resolve().parent
+REPO_ROOT = GEN_DIR.parent
+DEFAULT_TASKS = REPO_ROOT / "data" / "tasks.json"
+DEFAULT_OUTPUT = GEN_DIR / "outputs"
+
+HTTP_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+MAX_RETRIES = 4
+MAX_RETRY_DELAY_SEC = 60.0
+
+
+class PipelineError(RuntimeError):
+    """A problem that should stop the run before (or instead of) spending API calls."""
+
+
+# --------------------------------------------------------------------------------------
+# The spoken line comes from each task's `script` field in tasks.json (owned by Person A).
+# --------------------------------------------------------------------------------------
+def task_script(task: dict) -> str:
+    script = task.get("script")
+    if not isinstance(script, str) or not script.strip():
+        raise PipelineError(f"Clip '{task['clip_id']}' has no `script` in tasks.json (the line to speak).")
+    return script.strip()
+
+
+# --------------------------------------------------------------------------------------
+# Turning the note history into vendor input.
+# --------------------------------------------------------------------------------------
+def compose_direction(prior: list[str], current: str, target_duration_sec: float | None) -> str:
+    """Plain-English direction for models that take free-text instructions (OpenAI).
+
+    Every model that accepts text gets this exact same text, so the comparison is fair.
+    """
+    notes = prior + [current]
+    parts = [
+        "You are re-recording a single line of dialogue to a locked picture (ADR).",
+        "Apply all of the director's notes below at the same time. Each new note adds to the "
+        "earlier ones; it does not replace them.",
+    ]
+    for i, note in enumerate(notes, 1):
+        suffix = " (newest)" if i == len(notes) and len(notes) > 1 else ""
+        parts.append(f"Note {i}{suffix}: {note}")
+    if target_duration_sec:
+        parts.append(
+            f"The take must last about {target_duration_sec:.1f} seconds so it fits the "
+            "actor's mouth movements on screen."
+        )
+    return "\n".join(parts)
+
+
+# ElevenLabs v3 has no free-text instruction field. Its structured control paths are inline
+# audio tags (emotion, delivery, pitch, volume), voice_settings.speed (pace: v3 has no pacing
+# tags and no SSML breaks), and the text itself ("..." after a word for a pause, as the v3
+# docs recommend). Notes are mapped onto those with the lexicons below:
+#   - Notes are applied in order. A negated mention ("less angry", "don't shout") removes
+#     that tag or resets the pace; it never adds it.
+#   - A later tag replaces earlier tags it contradicts (TAG_CONFLICTS), so "quieter" then
+#     "louder" ends as [shouting], not [quietly] [shouting]. The last pace note wins.
+#   - A pause note ("add a short pause after 'way'") inserts "..." after that word in the line.
+#   - NEUTRAL_PATTERNS ("same volume and pace", "still finish on time") need no control but
+#     count as understood.
+# A note that matches no lexicon stops the run during preflight rather than silently
+# giving ElevenLabs an empty direction: extend the lexicons when Person A's real notes land.
+ELEVENLABS_TAG_LEXICON: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bang(er|ry|rier|rily)\b", re.I), "angry"),
+    (re.compile(r"\b(quiet(er|ly|ness)?|soft(er|ly)?|hushed)\b|sleeping in the next room", re.I), "quietly"),
+    (re.compile(r"\bwhisper", re.I), "whispers"),
+    (re.compile(r"\b(loud(er|ly)?|project(ing)?|extra volume)\b", re.I), "projecting loudly"),
+    (re.compile(r"\b(shout(ing)?|yell(ing)?)\b", re.I), "shouting"),
+    # v3 has no pitch setting; its docs recommend descriptive tags for voice quality.
+    (re.compile(
+        r"\b(lift|rais)\w* the pitch|\bpitch\w* (it )?(a bit |slightly )?(higher|up)\b|\bhigher pitch\b",
+        re.I), "higher pitch"),
+    (re.compile(
+        r"\b(drop|lower)\w* the pitch|\bpitch\w* (it )?(a bit |slightly )?(lower|down)\b|\blower pitch\b"
+        r"|\bdeeper\b", re.I), "lower, deeper voice"),
+    (re.compile(r"\bhesita(nt|nce|nt|tion|ting|te)\b|\bunsure\b", re.I), "hesitant"),
+    (re.compile(r"\bwarm(th|er|ly)?\b", re.I), "warmly"),
+    (re.compile(r"\b(sad(der|ly|ness)?|sorrow(ful)?)\b", re.I), "sad"),
+    (re.compile(r"\b(happ(y|ier|ily)|cheerful(ly)?|joy(ful)?)\b", re.I), "happy"),
+    (re.compile(r"\b(excited(ly)?|excitement)\b", re.I), "excited"),
+    (re.compile(r"\b(nervous(ly)?|anxious(ly)?)\b", re.I), "nervous"),
+    (re.compile(r"\b(scared|afraid|fear(ful)?)\b", re.I), "fearful"),
+    (re.compile(r"\b(calm(er|ly)?)\b", re.I), "calm"),
+    (re.compile(r"\b(sarcas(m|tic|tically))\b", re.I), "sarcastic"),
+    (re.compile(r"\b(tired|exhausted|weary)\b", re.I), "tired"),
+    (re.compile(r"\bdisgust(ed)?\b", re.I), "disgusted"),
+    (re.compile(r"\bsurpris(ed|e)\b", re.I), "surprised"),
+]
+
+
+# voice_settings.speed accepts 0.7-1.2 (1.0 = normal).
+ELEVENLABS_PACE_LEXICON: list[tuple[re.Pattern[str], float]] = [
+    (re.compile(r"\b(slow(er|ly)?|slow down)\b", re.I), 0.85),
+    (re.compile(r"\b(fast(er)?|quick(er|ly)?|pick up the pace|speed up)\b", re.I), 1.15),
+]
+
+
+# Tags that can't hold at the same time; a newer one removes the older ones it lists.
+_CONFLICT_GROUPS = [
+    ({"quietly", "whispers"}, {"shouting", "projecting loudly"}),
+    ({"higher pitch"}, {"lower, deeper voice"}),
+    ({"happy"}, {"sad"}),
+    ({"calm"}, {"angry", "nervous", "excited", "fearful"}),
+]
+TAG_CONFLICTS: dict[str, set[str]] = {}
+for _a, _b in _CONFLICT_GROUPS:
+    for _t in _a:
+        TAG_CONFLICTS.setdefault(_t, set()).update(_b)
+    for _t in _b:
+        TAG_CONFLICTS.setdefault(_t, set()).update(_a)
+
+# Words that flip the meaning of a trait mentioned right after them in the same clause.
+# Counted, so a double negative ("don't lose the anger") reads as keeping it. A word that is
+# itself part of a matched instruction doesn't count: in "Drop the pitch deeper", "drop"
+# belongs to "drop the pitch", so it doesn't cancel "deeper".
+NEGATORS = {
+    "not", "no", "never", "don't", "dont", "doesn't", "isn't", "less", "without",
+    "stop", "lose", "drop", "fewer",
+}
+NEGATION_WINDOW = 4  # words before the trait that are checked
+_CLAUSE_SPLIT = re.compile(r"[,.;:!?]|\bbut\b|\band\b", re.I)
+
+# "Add a short pause after 'way'", "Hold for a moment after 'think'", "Keep the pause after 'stop'".
+# The quoted word may contain an apostrophe ("after 'doctor's'"); curly quotes are accepted.
+PAUSE_PATTERN = re.compile(
+    r"\b(pause|hold)\b[^'\u2018\u2019\"\u201c\u201d]*?\bafter\s+['\u2018\"\u201c]"
+    r"((?:[^'\u2019\"\u201d]|['\u2019](?=\w))+)['\u2019\"\u201d]",
+    re.I,
+)
+PAUSE_MARK = "..."
+
+# Notes (or parts of notes) that ask for no change; matched so preflight doesn't flag them.
+NEUTRAL_PATTERNS = [
+    re.compile(r"\bsame (volume|pace|tone)\b", re.I),
+    re.compile(r"\bfinish on time\b", re.I),
+]
+
+
+def _clause_spans(note: str) -> list[tuple[int, int]]:
+    spans, last = [], 0
+    for m in _CLAUSE_SPLIT.finditer(note):
+        spans.append((last, m.start()))
+        last = m.end()
+    spans.append((last, len(note)))
+    return spans
+
+
+def _negated(clause: str, start: int, covered: list[tuple[int, int]] = ()) -> bool:
+    """Odd number of NEGATORS in the few words before `start`, ignoring `covered` spans."""
+    prefix = list(clause[:start])
+    for a, b in covered:
+        for i in range(a, min(b, start)):
+            prefix[i] = " "
+    words = re.findall(r"[a-z'\u2019]+", "".join(prefix).lower().replace("\u2019", "'"))[-NEGATION_WINDOW:]
+    return sum(w in NEGATORS for w in words) % 2 == 1
+
+
+def note_to_actions(note: str) -> list[tuple[str, str, Any]]:
+    """Ordered actions for one note.
+
+    ("add"|"remove", "tag", name), ("set"|"unset", "speed", value), ("add"|"remove", "pause",
+    word), or ("none", "neutral", None) for a part that asks for no change. "unset" speed
+    cancels only that pace ("don't slow down" undoes a slow-down, not an earlier speed-up).
+    """
+    # Pauses first, on the whole note: the quoted word must not be split into clauses.
+    pause_matches = list(PAUSE_PATTERN.finditer(note))
+    # Collect every match per clause first, so negation can ignore words that belong to a match.
+    raw: list[tuple[int, int, int, str, Any]] = []  # (note_pos, clause_start, clause_end, kind, payload)
+    for start, end in _clause_spans(note):
+        clause = note[start:end]
+        for pattern, tag in ELEVENLABS_TAG_LEXICON:
+            raw += [(start + m.start(), start, start + m.end(), "tag", tag) for m in pattern.finditer(clause)]
+        for pattern, speed in ELEVENLABS_PACE_LEXICON:
+            raw += [(start + m.start(), start, start + m.end(), "speed", speed) for m in pattern.finditer(clause)]
+        for pattern in NEUTRAL_PATTERNS:
+            raw += [(start + m.start(), start, start + m.end(), "neutral", None) for m in pattern.finditer(clause)]
+    covered = [(pos, end) for pos, _, end, _, _ in raw] + [m.span() for m in pause_matches]
+
+    def clause_start_of(pos: int) -> int:
+        return max((b.end() for b in _CLAUSE_SPLIT.finditer(note, 0, pos)), default=0)
+
+    def negated(pos: int) -> bool:
+        cs = clause_start_of(pos)
+        local = [(a - cs, b - cs) for a, b in covered if b > cs and a < pos]
+        return _negated(note[cs:], pos - cs, local)
+
+    found: list[tuple[int, tuple[str, str, Any]]] = []
+    for m in pause_matches:
+        found.append((m.start(), ("remove" if negated(m.start()) else "add", "pause", m.group(2))))
+    for pos, _, _, kind, payload in raw:
+        if kind == "neutral":
+            found.append((pos, ("none", "neutral", None)))
+        elif kind == "tag":
+            found.append((pos, ("remove" if negated(pos) else "add", "tag", payload)))
+        else:
+            found.append((pos, ("unset" if negated(pos) else "set", "speed", payload)))
+    return [action for _, action in sorted(found, key=lambda x: x[0])]
+
+
+def insert_pauses(line: str, words: list[str]) -> str:
+    """Put PAUSE_MARK after the first occurrence of each word (keeping its punctuation)."""
+    for word in words:
+        # A straight or curly apostrophe in the word matches either one in the line.
+        body = re.escape(word.replace("\u2019", "'")).replace("'", "['\u2019]")
+        m = re.search(rf"(?<![\w'\u2019]){body}(?![\w'\u2019])[,;:]?", line, re.I)
+        if not m:
+            raise PipelineError(f"pause word {word!r} is not in the line {line!r}")
+        line = line[: m.end()] + PAUSE_MARK + line[m.end():]
+    return line
+
+
+@dataclass
+class ElevenControls:
+    tags: list[str] = field(default_factory=list)
+    speed: float | None = None
+    dropped: list[str] = field(default_factory=list)  # tags removed by later notes
+    pauses: list[str] = field(default_factory=list)  # words to pause after
+
+    def apply(self, note: str) -> bool:
+        """Apply one note. Returns False if it did nothing at all.
+
+        A note "does something" if it adds or restates a tag, pause or pace, removes something
+        that was there, or is explicitly neutral ("same volume and pace"). A note that only
+        cancels things never asked for ("less loud" as the first note) does nothing.
+        """
+        effective = False
+        for op, kind, value in note_to_actions(note):
+            if kind == "neutral":
+                effective = True
+            elif kind == "speed":
+                if op == "set":
+                    self.speed, effective = value, True
+                elif self.speed == value:  # "don't slow down" cancels only a slow-down
+                    self.speed, effective = None, True
+            elif kind == "pause":
+                present = [w for w in self.pauses if w.lower() == value.lower()]
+                if op == "add":
+                    if not present:
+                        self.pauses.append(value)
+                    effective = True
+                elif present:
+                    self.pauses = [w for w in self.pauses if w.lower() != value.lower()]
+                    effective = True
+            elif op == "remove":
+                effective |= self._drop(value)
+            else:
+                for other in TAG_CONFLICTS.get(value, ()):
+                    self._drop(other)
+                if value not in self.tags:
+                    self.tags.append(value)
+                effective = True
+        return effective
+
+    def _drop(self, tag: str) -> bool:
+        if tag not in self.tags:
+            return False
+        self.tags.remove(tag)
+        self.dropped.append(tag)
+        return True
+
+
+def notes_to_controls(notes: list[str]) -> ElevenControls:
+    """Apply every note in order."""
+    controls = ElevenControls()
+    for note in notes:
+        controls.apply(note)
+    return controls
+
+
+# --------------------------------------------------------------------------------------
+# Audio helpers. Everything is written as 16-bit PCM mono WAV.
+# --------------------------------------------------------------------------------------
+@dataclass
+class Audio:
+    pcm: bytes
+    sample_rate: int
+    channels: int = 1
+    sample_width: int = 2
+
+    @property
+    def duration_sec(self) -> float:
+        return len(self.pcm) / (self.sample_rate * self.channels * self.sample_width)
+
+    def write(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".wav.tmp")
+        with wave.open(str(tmp), "wb") as w:
+            w.setnchannels(self.channels)
+            w.setsampwidth(self.sample_width)
+            w.setframerate(self.sample_rate)
+            w.writeframes(self.pcm)
+        tmp.replace(path)
+
+
+def audio_from_wav_bytes(data: bytes) -> Audio:
+    with wave.open(io.BytesIO(data), "rb") as w:
+        return Audio(w.readframes(w.getnframes()), w.getframerate(), w.getnchannels(), w.getsampwidth())
+
+
+# --------------------------------------------------------------------------------------
+# HTTP with retries.
+# --------------------------------------------------------------------------------------
+def retry_delay(resp: httpx.Response, attempt: int) -> float:
+    """Seconds to wait before retrying: Retry-After (seconds or HTTP date), else backoff. Capped."""
+    backoff = float(2**attempt)
+    header = resp.headers.get("retry-after")
+    if not header:
+        return backoff
+    try:
+        delay = float(header)
+    except ValueError:
+        try:
+            delay = (parsedate_to_datetime(header) - datetime.now(timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            return backoff
+    return min(max(delay, 0.0), MAX_RETRY_DELAY_SEC)
+
+
+def post_with_retries(client: httpx.Client, url: str, **kwargs: Any) -> httpx.Response:
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            resp = client.post(url, **kwargs)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            # Only retried when the request never reached the server, so a take is never billed
+            # twice. Other transport errors (e.g. a read timeout) fail the clip instead.
+            if attempt == MAX_RETRIES:
+                raise PipelineError(f"POST {url} failed after {attempt + 1} tries: {exc}") from exc
+            time.sleep(2**attempt)
+            continue
+        except httpx.TransportError as exc:
+            raise PipelineError(
+                f"POST {url} failed ({type(exc).__name__}: {exc}); not retried because the "
+                "request may already have been processed and billed"
+            ) from exc
+        if resp.status_code in RETRY_STATUSES and attempt < MAX_RETRIES:
+            time.sleep(retry_delay(resp, attempt))
+            continue
+        if resp.is_error:
+            raise PipelineError(f"POST {url} -> HTTP {resp.status_code}: {resp.text[:500]}")
+        return resp
+    raise AssertionError("unreachable")
+
+
+# --------------------------------------------------------------------------------------
+# Backends. Each turns one round's request into (audio, api_params, state for next round).
+# api_params is exactly what is logged: everything sent except credentials.
+# --------------------------------------------------------------------------------------
+@dataclass
+class RoundRequest:
+    clip_id: str
+    round_num: int
+    line: str
+    instruction: str
+    prior_instructions: list[str]
+    prior_audio_path: str | None
+    target_duration_sec: float | None
+    state: dict[str, Any] = field(default_factory=dict)  # backend-specific carry-over between rounds
+
+
+@dataclass
+class RoundResult:
+    audio: Audio | None  # None in dry-run
+    api_params: dict[str, Any]
+    prior_audio: dict[str, Any]  # how (or whether) the previous take was used
+    state: dict[str, Any]
+
+
+class Backend:
+    model_id: str
+    env_key: str
+
+    def __init__(self, client: httpx.Client | None):
+        self.client = client
+
+    @property
+    def api_key(self) -> str:
+        return os.environ[self.env_key]
+
+    def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return (api_params, prior_audio_info) without calling the API."""
+        raise NotImplementedError
+
+    def call(self, req: RoundRequest, api_params: dict[str, Any]) -> tuple[Audio, dict[str, Any]]:
+        """Call the API with api_params; return (audio, state for the next round)."""
+        raise NotImplementedError
+
+    def preflight(self, tasks: list[dict]) -> list[str]:
+        """Problems that would make this backend fail; checked before any API call."""
+        return []
+
+    def run(self, req: RoundRequest, dry_run: bool) -> RoundResult:
+        api_params, prior_audio = self.build(req)
+        if dry_run:
+            return RoundResult(None, api_params, prior_audio, req.state)
+        audio, state = self.call(req, api_params)
+        return RoundResult(audio, api_params, prior_audio, state)
+
+
+class ElevenLabsV3(Backend):
+    model_id = "eleven_v3"
+    env_key = "ELEVENLABS_API_KEY"
+    url = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+    # Premade voice, available on every account. Override with ELEVENLABS_VOICE_ID.
+    default_voice_id = "JBFqnCBsd6RMkjVDRZzb"
+    # WAV, not raw PCM: the docs don't state PCM bit depth or channels, a WAV header does.
+    # 44.1 kHz needs the Pro tier, so stay at 24 kHz on Creator.
+    output_format = "wav_24000"
+    stability = 0.5  # API default
+
+    def preflight(self, tasks: list[dict]) -> list[str]:
+        problems = []
+        for task in tasks:
+            controls = ElevenControls()
+            for rnd in task["rounds"]:
+                where = f"eleven_v3: {task['clip_id']} round {rnd['round']}"
+                note = rnd["instruction"]
+                for word in [v for _, kind, v in note_to_actions(note) if kind == "pause"]:
+                    try:
+                        insert_pauses(task.get("script") or "", [word])
+                    except PipelineError as exc:
+                        problems.append(f"{where}: {exc}")
+                if not note_to_actions(note):
+                    problems.append(
+                        f"{where}: note maps to no audio tag, pace or pause: {note!r}. "
+                        "Add a pattern to ELEVENLABS_TAG_LEXICON or ELEVENLABS_PACE_LEXICON."
+                    )
+                elif not controls.apply(note):
+                    problems.append(
+                        f"{where}: note only cancels something no earlier note asked for, so "
+                        f"ElevenLabs would get no direction from it: {note!r}."
+                    )
+        return problems
+
+    def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        c = notes_to_controls(req.prior_instructions + [req.instruction])
+        tags, dropped, pauses = c.tags, c.dropped, c.pauses
+        text = " ".join([f"[{t}]" for t in tags] + [insert_pauses(req.line, pauses)])
+        voice_settings: dict[str, Any] = {"stability": self.stability}
+        if c.speed is not None:
+            voice_settings["speed"] = c.speed
+        voice_id = os.environ.get("ELEVENLABS_VOICE_ID", self.default_voice_id)
+        api_params = {
+            "endpoint": self.url.format(voice_id=voice_id),
+            "query": {"output_format": self.output_format},
+            "body": {
+                "text": text,
+                "model_id": "eleven_v3",
+                "voice_settings": voice_settings,
+            },
+            "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+            "tags_dropped_by_later_notes": dropped,
+            "pauses_after": pauses,
+            "target_duration_sent": False,
+        }
+        prior_audio = {
+            "path": req.prior_audio_path,
+            "used": False,
+            "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags",
+        }
+        return api_params, prior_audio
+
+    def call(self, req: RoundRequest, api_params: dict[str, Any]) -> tuple[Audio, dict[str, Any]]:
+        resp = post_with_retries(
+            self.client,
+            api_params["endpoint"],
+            params=api_params["query"],
+            headers={"xi-api-key": self.api_key},
+            json=api_params["body"],
+        )
+        return audio_from_wav_bytes(resp.content), {}
+
+
+class OpenAIMiniTTS(Backend):
+    model_id = "gpt-4o-mini-tts"
+    env_key = "OPENAI_API_KEY"
+    url = "https://api.openai.com/v1/audio/speech"
+    default_voice = "marin"  # OpenAI's recommended voice; override with OPENAI_TTS_VOICE
+    sample_rate = 24000  # response_format "pcm": raw 24 kHz 16-bit little-endian mono
+
+    def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        api_params = {
+            "endpoint": self.url,
+            "body": {
+                "model": "gpt-4o-mini-tts",
+                "input": req.line,
+                "voice": os.environ.get("OPENAI_TTS_VOICE", self.default_voice),
+                "instructions": compose_direction(
+                    req.prior_instructions, req.instruction, req.target_duration_sec
+                ),
+                # pcm rather than wav: OpenAI's streamed wav header carries no real data length.
+                "response_format": "pcm",
+            },
+            "direction_channel": "instructions field (full note history)",
+            "target_duration_sent": bool(req.target_duration_sec),
+        }
+        prior_audio = {
+            "path": req.prior_audio_path,
+            "used": False,
+            "how": "audio/speech takes no reference audio; note history is sent in instructions",
+        }
+        return api_params, prior_audio
+
+    def call(self, req: RoundRequest, api_params: dict[str, Any]) -> tuple[Audio, dict[str, Any]]:
+        resp = post_with_retries(
+            self.client,
+            api_params["endpoint"],
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json=api_params["body"],
+        )
+        return Audio(resp.content, self.sample_rate), {}
+
+
+BACKENDS: dict[str, type[Backend]] = {
+    b.model_id: b for b in (ElevenLabsV3, OpenAIMiniTTS)
+}
+# Hume Octave was in Tier 1 but was dropped: no credits.
+TIER1 = ["eleven_v3", "gpt-4o-mini-tts"]
+
+
+# --------------------------------------------------------------------------------------
+# Pipeline.
+# --------------------------------------------------------------------------------------
+def load_tasks(tasks_json_path: str | Path) -> list[dict]:
+    data = json.loads(Path(tasks_json_path).read_text())
+    tasks = data["tasks"]
+    seen = set()
+    for task in tasks:
+        cid = task["clip_id"]
+        if cid in seen:
+            raise PipelineError(f"Duplicate clip_id in tasks.json: {cid}")
+        seen.add(cid)
+        task["rounds"] = sorted(task["rounds"], key=lambda r: r["round"])
+        nums = [r["round"] for r in task["rounds"]]
+        if nums != list(range(1, len(nums) + 1)):
+            raise PipelineError(f"{cid}: rounds must be numbered 1..n with no gaps, got {nums}")
+    return tasks
+
+
+def generate_round(
+    backend: Backend,
+    clip_id: str,
+    round_num: int,
+    instruction: str,
+    prior_instructions: list[str],
+    prior_audio_path: str | None,
+    *,
+    line: str,
+    target_duration_sec: float | None,
+    clip_dir: Path,
+    state: dict[str, Any],
+    dry_run: bool = False,
+) -> tuple[str, dict[str, Any], dict[str, Any]]:
+    """Generate one round for one model and clip.
+
+    Sends the full note history (prior_instructions + instruction), plus the previous take
+    where the vendor supports it. Returns (wav_path, log_entry, state for the next round).
+    """
+    req = RoundRequest(
+        clip_id=clip_id,
+        round_num=round_num,
+        line=line,
+        instruction=instruction,
+        prior_instructions=list(prior_instructions),
+        prior_audio_path=prior_audio_path,
+        target_duration_sec=target_duration_sec,
+        state=state,
+    )
+    result = backend.run(req, dry_run)
+    wav_path = clip_dir / f"round_{round_num}.wav"
+    if result.audio is not None:
+        if not result.audio.pcm:
+            raise PipelineError(f"{backend.model_id}/{clip_id} round {round_num}: API returned no audio")
+        result.audio.write(wav_path)
+    entry = {
+        "round": round_num,
+        "instruction": instruction,
+        "prior_instructions": list(prior_instructions),
+        "api_params": result.api_params,
+        "model_id": backend.model_id,
+        "line": line,
+        "prior_audio": result.prior_audio,
+        "output": rel(wav_path),
+        "duration_sec": round(result.audio.duration_sec, 3) if result.audio else None,
+        "target_duration_sec": target_duration_sec,
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    return str(wav_path), entry, result.state
+
+
+def planned_api_params(backend: Backend, task: dict, line: str) -> list[dict[str, Any]]:
+    """The api_params each round would send right now, JSON-normalised for comparison."""
+    params, prior = [], []
+    for rnd in task["rounds"]:
+        req = RoundRequest(
+            clip_id=task["clip_id"], round_num=rnd["round"], line=line, instruction=rnd["instruction"],
+            prior_instructions=list(prior), prior_audio_path=None,
+            target_duration_sec=task.get("original_duration_sec"),
+        )
+        params.append(json.loads(json.dumps(backend.build(req)[0])))
+        prior.append(rnd["instruction"])
+    return params
+
+
+def existing_clip_status(backend: Backend, clip_dir: Path, task: dict, line: str) -> str:
+    """'missing', 'complete', or why the existing takes no longer match what would be sent.
+
+    A clip counts as complete only if its log shows the same notes, line and target duration
+    as tasks.json AND the exact requests that would be sent now. So replacing notes under the
+    same clip_id, changing a voice (ELEVENLABS_VOICE_ID / OPENAI_TTS_VOICE), editing the note
+    mapping or any request setting all regenerate the clip instead of mixing old and new takes.
+    """
+    log_path = clip_dir / "generation_log.json"
+    if not log_path.exists():
+        return "missing"
+    try:
+        log = json.loads(log_path.read_text())
+        logged = [(e["round"], e["instruction"], e["line"], e.get("target_duration_sec")) for e in log]
+        logged_params = [e["api_params"] for e in log]
+    except (ValueError, KeyError, TypeError):
+        return "unreadable log"
+    wanted = [
+        (r["round"], r["instruction"], line, task.get("original_duration_sec")) for r in task["rounds"]
+    ]
+    if logged != wanted:
+        return "notes, line or target duration changed since these takes were made"
+    if logged_params != planned_api_params(backend, task, line):
+        return "request settings changed (voice, note mapping or model parameters)"
+    if not all((clip_dir / f"round_{r['round']}.wav").exists() for r in task["rounds"]):
+        return "a round's wav is missing"
+    return "complete"
+
+
+def staging_dir(output_dir: Path, model_id: str, clip_id: str) -> Path:
+    # Hidden, and outside the <model_id>/<clip_id> tree the grader reads.
+    return output_dir / ".staging" / model_id / clip_id
+
+
+def backup_dir(output_dir: Path, model_id: str, clip_id: str) -> Path:
+    return output_dir / ".staging" / model_id / f"{clip_id}.previous"
+
+
+def recover_interrupted_publish(output_dir: Path, model_id: str, clip_id: str) -> None:
+    """Undo a publish that was interrupted between its two renames (see publish_clip)."""
+    clip_dir = output_dir / model_id / clip_id
+    backup = backup_dir(output_dir, model_id, clip_id)
+    if backup.exists():
+        if clip_dir.exists():
+            shutil.rmtree(backup)  # the swap finished; only the cleanup was cut off
+        else:
+            backup.rename(clip_dir)  # the old set was moved aside but the new one never arrived
+
+
+def publish_clip(staged: Path, clip_dir: Path, backup: Path) -> None:
+    """Swap a fully generated clip into place as a whole folder.
+
+    Two directory renames, each atomic: the old set moves aside, then the new set moves in.
+    An interruption leaves either the old set, the new set, or no clip folder plus a backup
+    that recover_interrupted_publish restores. Never a mix of old and new takes.
+    """
+    clip_dir.parent.mkdir(parents=True, exist_ok=True)
+    if backup.exists():
+        shutil.rmtree(backup)
+    if clip_dir.exists():
+        clip_dir.rename(backup)
+    staged.rename(clip_dir)
+    if backup.exists():
+        shutil.rmtree(backup)
+
+
+def rel(path: Path) -> str:
+    return str(path.relative_to(REPO_ROOT)) if path.is_relative_to(REPO_ROOT) else str(path)
+
+
+def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_run: bool) -> None:
+    """Generate every round of one clip.
+
+    Takes are built in a staging folder and only replace the clip's existing takes once all
+    rounds succeed, so a failure (or a --force rerun that fails) never destroys a complete set.
+    A failed attempt's partial takes and log stay in staging for debugging until the next run.
+    """
+    clip_id = task["clip_id"]
+    clip_dir = output_dir / backend.model_id / clip_id
+    work_dir = staging_dir(output_dir, backend.model_id, clip_id)
+    if not dry_run and work_dir.exists():
+        shutil.rmtree(work_dir)  # leftovers from an earlier failed attempt
+    log: list[dict] = []
+    prior_instructions: list[str] = []
+    prior_audio_path: str | None = None
+    state: dict[str, Any] = {}
+    for rnd in task["rounds"]:
+        wav_path, entry, state = generate_round(
+            backend,
+            clip_id,
+            rnd["round"],
+            rnd["instruction"],
+            prior_instructions,
+            prior_audio_path,
+            line=line,
+            target_duration_sec=task.get("original_duration_sec"),
+            clip_dir=work_dir,
+            state=state,
+            dry_run=dry_run,
+        )
+        # Log final locations, not the staging folder the takes are built in.
+        entry["output"] = rel(clip_dir / f"round_{rnd['round']}.wav")
+        if prior_audio_path:
+            entry["prior_audio"]["path"] = rel(clip_dir / Path(prior_audio_path).name)
+        log.append(entry)
+        if dry_run:
+            print(json.dumps(entry, indent=2))
+        else:
+            # Rewrite the log after every round so a failure mid-clip still leaves a record.
+            (work_dir / "generation_log.json").write_text(json.dumps(log, indent=2) + "\n")
+            print(
+                f"  {backend.model_id}/{clip_id} round {rnd['round']}: "
+                f"{entry['duration_sec']:.2f}s (target {entry['target_duration_sec']}s)"
+            )
+        prior_instructions.append(rnd["instruction"])
+        prior_audio_path = wav_path
+    if not dry_run:
+        publish_clip(work_dir, clip_dir, backup_dir(output_dir, backend.model_id, clip_id))
+
+
+def run_all_tasks(
+    tasks_json_path: str | Path,
+    output_dir: str | Path,
+    model_ids: list[str],
+    *,
+    clip_ids: list[str] | None = None,
+    dry_run: bool = False,
+    force: bool = False,
+) -> int:
+    """Run every model x clip x round in order. Returns the number of clips that failed."""
+    output_dir = Path(output_dir)
+    tasks = load_tasks(tasks_json_path)
+    if clip_ids:
+        unknown = set(clip_ids) - {t["clip_id"] for t in tasks}
+        if unknown:
+            raise PipelineError(f"Unknown clip_id(s): {sorted(unknown)}")
+        tasks = [t for t in tasks if t["clip_id"] in clip_ids]
+    unknown_models = [m for m in model_ids if m not in BACKENDS]
+    if unknown_models:
+        raise PipelineError(f"Unknown model_id(s): {unknown_models}. Known: {list(BACKENDS)}")
+
+    # Preflight: find every problem before spending a single API call.
+    problems: list[str] = []
+    lines: dict[str, str] = {}
+    for task in tasks:
+        try:
+            lines[task["clip_id"]] = task_script(task)
+        except PipelineError as exc:
+            problems.append(str(exc))
+        if len(task["rounds"]) != 3:
+            print(f"warning: {task['clip_id']} has {len(task['rounds'])} rounds, spec expects 3", file=sys.stderr)
+    backends = [BACKENDS[m](None) for m in model_ids]
+    for backend in backends:
+        problems += backend.preflight(tasks)
+        if not dry_run and not os.environ.get(backend.env_key):
+            problems.append(f"{backend.model_id}: {backend.env_key} is not set")
+    if problems:
+        raise PipelineError("Preflight failed:\n  - " + "\n  - ".join(problems))
+    client = None if dry_run else httpx.Client(timeout=HTTP_TIMEOUT)
+    for backend in backends:
+        backend.client = client
+
+    failures: list[str] = []
+    try:
+        for backend in backends:
+            print(f"== {backend.model_id}")
+            for task in tasks:
+                clip_dir = output_dir / backend.model_id / task["clip_id"]
+                try:
+                    if not dry_run:
+                        recover_interrupted_publish(output_dir, backend.model_id, task["clip_id"])
+                    if not dry_run and not force:
+                        status = existing_clip_status(backend, clip_dir, task, lines[task["clip_id"]])
+                        if status == "complete":
+                            print(f"  {backend.model_id}/{task['clip_id']}: complete, skipping (use --force to redo)")
+                            continue
+                        if status != "missing":
+                            print(f"  {backend.model_id}/{task['clip_id']}: regenerating ({status})")
+                    run_clip(backend, task, lines[task["clip_id"]], output_dir, dry_run=dry_run)
+                except Exception as exc:  # noqa: BLE001 - one clip failing must not stop the others
+                    # Report loudly at the end; the error type is kept so real bugs stay visible.
+                    msg = str(exc) if isinstance(exc, PipelineError) else f"{type(exc).__name__}: {exc}"
+                    failures.append(f"{backend.model_id}/{task['clip_id']}: {msg}")
+                    print(f"  FAILED {backend.model_id}/{task['clip_id']}: {msg}", file=sys.stderr)
+    finally:
+        if client:
+            client.close()
+
+    if failures:
+        print(f"\n{len(failures)} clip(s) failed:", file=sys.stderr)
+        for f in failures:
+            print(f"  - {f}", file=sys.stderr)
+    return len(failures)
+
+
+def load_dotenv_if_present() -> None:
+    env_path = REPO_ROOT / ".env"
+    if not env_path.exists():
+        return
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        print("warning: .env found but python-dotenv is not installed; ignoring it", file=sys.stderr)
+        return
+    load_dotenv(env_path)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--tasks", default=str(DEFAULT_TASKS), help="path to tasks.json")
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help="where outputs/<model_id>/... go")
+    parser.add_argument("--models", nargs="+", default=TIER1, help=f"model_ids to run (default: {' '.join(TIER1)})")
+    parser.add_argument("--clips", nargs="+", help="only these clip_ids (default: all in tasks.json)")
+    parser.add_argument("--dry-run", action="store_true", help="print what would be sent; no API calls, no files")
+    parser.add_argument("--force", action="store_true", help="regenerate clips that already have all rounds")
+    args = parser.parse_args(argv)
+
+    load_dotenv_if_present()
+    try:
+        failed = run_all_tasks(
+            args.tasks, args.output_dir, args.models,
+            clip_ids=args.clips, dry_run=args.dry_run, force=args.force,
+        )
+    except PipelineError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

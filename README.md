@@ -44,7 +44,7 @@ Cite both in the writeup.
   lipsync_lse_c, duration_match, notes
 
 ## Models tested — final, see generation/spec.md for full detail
-Tier 1 (build first): eleven_v3, gpt-4o-mini-tts, Hume Octave
+Tier 1 (build first): eleven_v3, gpt-4o-mini-tts (Hume Octave dropped: no credits)
 Tier 2 (if time remains): Google Gemini TTS
 Tier 3 (one stretch slot, on Modal GPU credit): Step-Audio-EditX — the cited closest prior work,
 run as an actual baseline to turn the novelty citation into a demonstrated result.
