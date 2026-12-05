@@ -44,7 +44,6 @@ def main():
     long_take = wav("long", speak(SCRIPT, [], DUR + 0.6))
     wrong = wav("wrong_sentence", speak(WRONG, [], DUR))
     silent = wav("silent", np.zeros(int(DUR * SR), dtype=np.float32))
-    silent2 = wav("silent2", np.zeros(int(DUR * SR), dtype=np.float32))
 
     def ret(path, n, retained, new, prior, **kw):
         return score.score_retention(path, n, retained, new, prior, **kw)
@@ -91,7 +90,14 @@ def main():
     case("pause_after_way", lambda: ret(base, 2, ["pause_after_way"], [], [base]),
          "notes: 'pause_after_way: not scored, deferred'",
          lambda r: ("; ".join(r["notes"]), "pause_after_way: not scored, deferred" in r["notes"]))
-    case("all-NaN retention", lambda: ret(silent2, 2, ["pause_after_way"], ["lower_pitch"], [silent]),
+    tags = ([score.SAME_WORDS_TRAIT, score.FITS_DURATION_TRAIT, "louder"], ["lower_pitch"])
+    case("silent take vs flawed spoken take",
+         lambda: (ret(silent, 2, *tags, [louder], script=SCRIPT, duration_match=0.0),
+                  ret(base, 2, *tags, [louder], script=SCRIPT, duration_match=0.6)),
+         "silent retention < spoken retention",
+         lambda r: (f"silent={r[0]['retention_score']:.3f} spoken={r[1]['retention_score']:.3f}",
+                    r[0]["retention_score"] < r[1]["retention_score"]))
+    case("all-NaN retention", lambda: ret(base, 2, ["pause_after_way"], ["lower_pitch"], [silent]),
          "raises GradingError",
          lambda r: (f"returned retention={r['retention_score']}", False))
 

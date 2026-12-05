@@ -25,7 +25,7 @@ Person B's real generation output. Swap in real files from ../generation/outputs
 ## Running
 ```
 python grading/score.py                    # real data: generation/outputs/<model_id>/<clip_id>/round_<n>.wav
-python grading/test_targeted.py            # 12 targeted Retention checks, one per code path
+python grading/test_targeted.py            # 13 targeted Retention checks, one per code path
 python grading/make_placeholders.py        # builds grading/placeholder/ (gitignored) test inputs
 python grading/score.py --outputs-dir grading/placeholder/outputs \
     --clips-dir grading/placeholder/clips --results grading/placeholder/results.csv
@@ -52,6 +52,8 @@ Whisper model: `WHISPER_MODEL` (default `base.en`). `make_placeholders.py` also 
   - `fits_original_duration`: `duration_fit` = 1 if Lock's `duration_match` <= 0.25 s
     (~6 frames at 25 fps, ~10% of a 2.4-3.3 s clip), else 0.
   - In round 1 both are computed and written to notes, but retention_score stays 1.0.
+  - A silent round n>1 scores 0 on `retained_acoustic`, `new_trait` and `embedding_similarity`
+    (instead of dropping them as NaN, which would let on-time silence outrank a spoken take).
   - A round n>1 with no computable sub-score (all NaN) raises an error instead of writing a blank.
   - `pause_after_<word>` is intentionally not scored: notes say `pause_after_<word>: not
     scored, deferred` (needs word timestamps).

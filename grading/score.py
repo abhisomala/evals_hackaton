@@ -206,7 +206,8 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
       - same_words (if tagged): max(0, 1 - WER) of the Whisper transcript vs `script`.
       - duration_fit (if fits_original_duration is tagged): 1 if Lock's duration_match
         <= FITS_DURATION_TOL_SEC else 0.
-      retention_score = mean of the available sub-scores.
+      retention_score = mean of the available sub-scores. A silent take scores 0 on the
+      acoustic and ECAPA sub-scores (they cannot be dropped as NaN, or silence would outrank speech).
     pause_after_<word> tags are not scored (deferred) and are listed as such in notes.
     Raises GradingError if a round n>1 ends up with no computable sub-score (all NaN).
     same_words / duration_fit are computed in round 1 too, but only reported in notes there.
@@ -274,6 +275,16 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
         return float(np.mean(outcomes)) if outcomes else math.nan
 
     retained_only = [t for t in expected_retained if t not in expected_new]
+    if math.isnan(feats["rms_mean"]):
+        # A silent take fails every acoustic/speaker check instead of dropping out of the mean.
+        if any(t in TRAIT_FEATURES for t in retained_only):
+            result["retained_acoustic"] = 0.0
+        if any(t in TRAIT_FEATURES for t in expected_new):
+            result["new_trait"] = 0.0
+        result["embedding_similarity"] = 0.0
+        result["notes"].append("silent take: acoustic and ecapa checks scored 0")
+        return _finish(result, round_num, wav_path)
+
     result["retained_acoustic"] = _check(
         retained_only, lambda signed: signed >= -RETAIN_MAX_REGRESSION, skip_features=new_feats
     )
@@ -285,8 +296,11 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
         sims = [_cosine(emb, e) for e in prior_embs]
         result["embedding_similarity"] = float(np.clip(np.mean(sims), 0.0, 1.0))
     else:
-        result["notes"].append("ecapa skipped: silent audio")
+        result["notes"].append("ecapa skipped: silent prior round")
+    return _finish(result, round_num, wav_path)
 
+
+def _finish(result, round_num, wav_path):
     subs = [result[k] for k in SUB_SCORES]
     subs = [s for s in subs if not math.isnan(s)]
     if not subs:
