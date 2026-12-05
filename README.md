@@ -1,55 +1,24 @@
-# Locked-Take Direction
+# Roll Sound, Take 3: A Multi-Take Benchmark for AI Voices
 
-## Thesis
-Dubbing models are graded on a single pass: script in, dub out, matched to video once.
-Real ADR (looping) is never one pass. A director gives a note, the actor redoes the line,
-the note has to compound with every note before it, and the performance can never fall out
-of sync with the same locked picture. No existing benchmark tests whether a model can survive
-that loop: retain every prior instruction while adding new ones, across multiple rounds,
-without ever breaking lip-sync or duration against the fixed video.
+**Abhijit Somala, Ethan Liu, Yvonne Hao**
 
-Why this is novel: single-pass dubbing-with-video-fit (EmoDubber, InstructDubber, FunCineForge,
-TA-Dubbing, VOX-DUB, EdiDub) is a mature subfield. Multi-round compounding voice revision
-(Step-Audio-Edit, DialInstruct-TTS, SpeechEditBench, Audio MultiChallenge) is a mature subfield,
-but audio-only. Nobody has put a persistent video lock inside the multi-round loop. Real
-ADR/looping workflows (e.g. sync.so's actual 3-round QC process: visual dubbing pass -> near-final
-frame -> final delivery) prove this is the literal real-world task. Software hasn't caught up.
+![Pipeline: a clip branches into literal and director-style compounding notes, each generates 3 takes, and every take is scored for Retention against the original clip and Lock against the original video](pipeline.png)
+*Figure 1. Each take is scored on whether it kept the instructed trait (Retention) and whether it still syncs to the original, unedited footage (Lock). The two combine into a single Directability Score.*
 
-## Two scored pillars, every round
-1. **Retention** — did the model keep every prior round's instruction while applying the new
-   one, or did it overwrite/forget. Scored with librosa (pitch/F0, RMS energy, speaking rate)
-   and SpeechBrain ECAPA-TDNN (speaker/emotion embedding similarity) against what each round demanded.
-2. **Lock** — did it still fit the original video. SyncNet-style lip-sync score (LSE-D/LSE-C)
-   plus duration match against the original clip, every round, not just the first.
+## The problem
 
-A model can pass round 1 and still fail the eval by round 3 if instructions degrade or
-sync drifts as edits stack.
+On a real set, a director doesn't get the take they want in one pass. They give a note, the actor does it again, and that note has to be held while a new one gets layered on top — three notes deep, the actor is still hitting the same line, the same timing, the same face on screen. ADR (post-production dialogue replacement) works the same way: a sound editor gives rounds of notes on a dub, and the final take still has to sync to video that was locked months earlier.
 
-## Repo ownership — DO NOT edit outside your folder
-- `data/` — Person A owns. tasks.json + source clips.
-- `generation/` — Person B owns. Calls ElevenLabs per round per clip, writes to `generation/outputs/`.
-- `grading/` — Person C owns. Reads `generation/outputs/`, writes `grading/results.csv`.
-- `writeup/` — whoever's free at the end. Pulls from this README almost verbatim.
+No voice-AI benchmark tests this. Existing dubbing evals (EmoDubber, InstructDubber, FunCineForge, TA-Dubbing, VOX-DUB, EdiDub) grade a single pass: script in, dub out, matched to video once. Existing multi-round revision evals (Step-Audio-EditX, DialInstruct-TTS, SpeechEditBench, Audio MultiChallenge) test whether a model can hold compounding instructions, but only on audio — there's no video, no lock to break. Nobody has put a persistent video lock inside a multi-round compounding loop, even though that's the literal structure of how ADR actually gets delivered in production (e.g. sync.so's own multi-round QC pipeline: visual dubbing pass, near-final, final delivery).
+
+## Why it matters
+
+If a studio wants to put AI dubbing into a real pipeline, "sounds right once" isn't the bar — the take has to survive notes. A model that nails round 1 and quietly drifts out of lip-sync, or drops an earlier instruction, by round 3 is not production-ready, even if any single round looks fine in isolation. This benchmark is built to catch exactly that failure mode, which single-pass evals structurally cannot see.
+
+## What we test
+
+CREMA-D clips carried through rounds of compounding director notes, each take scored on whether it kept every prior instruction (Retention) and whether it still locks to the original, unedited footage (Lock). Full task design, grader methodology, and results are in [writeup/README.md](writeup/README.md).
 
 ## Data sources
-- RAVDESS (CC BY-NC-SA, 24 actors, video+audio, via Zenodo)
-- CREMA-D (ODbL v1.0, 91 actors, 7442 clips, more permissive)
-Cite both in the writeup.
-
-## Interface contract (lock this, don't change mid-build)
-- `data/tasks.json` — schema below. Only Person A writes this file.
-- `generation/outputs/<model_id>/<clip_id>/round_<n>.wav` — exact naming Person B commits to.
-  Person C's scorer is written against this pattern from the start.
-- `grading/results.csv` — columns: model_id, clip_id, round, retention_score, lipsync_lse_d,
-  lipsync_lse_c, duration_match, notes
-
-## Models tested — final, see generation/spec.md for full detail
-Tier 1 (build first): eleven_v3, gpt-4o-mini-tts (Hume Octave dropped: no credits)
-Tier 2 (if time remains): Google Gemini TTS
-Tier 3 (one stretch slot, on Modal GPU credit): Step-Audio-EditX — the cited closest prior work,
-run as an actual baseline to turn the novelty citation into a demonstrated result.
-This satisfies the rubric's "results that separate models" criterion.
-
-## Stack
-ElevenLabs v3 (generation, directed via audio tags) · SpeechBrain ECAPA-TDNN (retention/identity)
-SyncNet (lip-sync lock) · librosa (duration/pace/acoustic features)
+- RAVDESS (CC BY-NC-SA)
+- CREMA-D (ODbL v1.0)

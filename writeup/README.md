@@ -118,4 +118,5 @@ Outputs: `grading/results.csv` (per-take scores), `grading/summary.csv` (per-mod
 
 ## References
 
-[EmoDubber / InstructDubber citations — pending from teammate's search, not yet filled]
+- Cong, G., Pan, J., Li, L., Qi, Y., Peng, Y., van den Hengel, A., Yang, J., & Huang, Q. (2025). EmoDubber: Towards High Quality and Emotion Controllable Movie Dubbing. CVPR 2025.
+- Zhang, Z., Li, L., Cong, G., Liu, C., Gao, Y., Wang, X., Gu, T., & Qi, Y. (2026). InstructDubber: Instruction-based Alignment for Zero-shot Movie Dubbing. AAAI 2026. arXiv:2512.17154.
