@@ -208,6 +208,7 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
         <= FITS_DURATION_TOL_SEC else 0.
       retention_score = mean of the available sub-scores.
     pause_after_<word> tags are not scored (deferred) and are listed as such in notes.
+    Raises GradingError if a round n>1 ends up with no computable sub-score (all NaN).
     same_words / duration_fit are computed in round 1 too, but only reported in notes there.
     """
     feats = acoustic_features(wav_path)
@@ -288,7 +289,11 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
 
     subs = [result[k] for k in SUB_SCORES]
     subs = [s for s in subs if not math.isnan(s)]
-    result["retention_score"] = float(np.mean(subs)) if subs else math.nan
+    if not subs:
+        raise GradingError(
+            f"retention is NaN for round {round_num} (no sub-score could be computed: no "
+            f"measurable acoustic change, no ECAPA embedding, no same_words/fits tag): {wav_path}")
+    result["retention_score"] = float(np.mean(subs))
     return result
 
 
