@@ -44,14 +44,25 @@ Person B's real ElevenLabs output — swap in real files from generation/outputs
 
 ## Output contract
 `grading/results.csv` with exactly these columns:
-`model_id,clip_id,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,directability_score,notes`
+`model_id,clip_id,base_clip_id,path,round,retention_score,lipsync_lse_d,lipsync_lse_c,duration_match,same_words,duration_fit,directability_score,notes`
+
+`path` is the task's `track` (`literal` | `director`). `grading/summary.csv` has one row per
+model_id x path (`literal`, `director`, `all`) x round (`1`, `2`, `3`, `all`).
+
+## Two-path change: retention vs. the original clip
+Each of the 6 takes per clip (3 literal + 3 director) is scored against the clip's ORIGINAL,
+pre-instruction audio (extracted from the source video), not against the previous round:
+librosa feature changes, ECAPA similarity and the pause baseline all use the original audio.
+Round 1 is therefore an earned score, no longer a fixed 1.0 baseline. Pause scoring, duration
+tolerance, same_words contraction normalization and Lock are unchanged. Lock runs SyncNet's face
+detection once per original video (cached) and re-muxes each take's audio onto those face crops,
+which is the same input the per-take pipeline produced.
 
 ## Acceptance criteria
 - [ ] Scorer runs end-to-end with one command: `python grading/score.py`
 - [ ] Produces one row per model_id per clip per round (at least 2 models x 3 rounds per clip)
 - [ ] Results clearly comparable across model_id so a reader can see which model degrades faster
-- [ ] Retention score for round 1 is a baseline (nothing to retain yet) — don't penalize it
-      for "missing" prior traits, flag it as round 1 in notes
+- [ ] Retention for every round (including round 1) is measured against the original clip audio
 - [ ] Lock scores (LSE-D/LSE-C/duration_match) computed against the ORIGINAL video every
       round, not against round 1's output — this is the whole point of the eval
 - [ ] Script fails loudly (not silently) if an expected wav file is missing, so gaps in

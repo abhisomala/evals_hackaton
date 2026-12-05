@@ -12,6 +12,7 @@ import logging
 import math
 import os
 import pickle
+import shutil
 import re
 import subprocess
 import sys
@@ -43,8 +44,9 @@ WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base.en")
 
 DEFAULT_CLIPS_DIR = os.path.join(REPO_ROOT, "data", "clips")
 RESULT_COLUMNS = [
-    "model_id", "clip_id", "round", "retention_score",
-    "lipsync_lse_d", "lipsync_lse_c", "duration_match", "directability_score", "notes",
+    "model_id", "clip_id", "base_clip_id", "path", "round", "retention_score",
+    "lipsync_lse_d", "lipsync_lse_c", "duration_match", "same_words", "duration_fit",
+    "directability_score", "notes",
 ]
 
 # directability_score = mean(retention_score, lock_norm), where
@@ -282,31 +284,28 @@ def word_error_rate(reference, hypothesis):
 
 # ---------------------------------------------------------------- retention
 
-def score_retention(wav_path, round_num, expected_retained, expected_new, prior_wav_paths,
-                    script=None, duration_match=None, original_duration_sec=None,
-                    pause_baseline_wav=None):
+def score_retention(wav_path, round_num, expected_retained, expected_new, original_wav,
+                    script=None, duration_match=None, original_duration_sec=None):
     """Returns a dict of sub-scores; `retention_score` is the collapsed 0-1 summary value.
 
-    Round 1 is a baseline (nothing to retain yet): retention_score=1.0, flagged in notes.
-    Round n>1, compared against round n-1 (librosa) and all prior rounds (ECAPA):
+    Every round (1-3) of both paths is compared against the clip's ORIGINAL, pre-instruction
+    audio (`original_wav`, extracted from the source video), not against the previous take:
       - retained_acoustic: fraction of retained-trait feature checks that did NOT regress
         by more than RETAIN_MAX_REGRESSION. Features that this round's new traits are
         allowed to move are exempt (e.g. "quiet" legitimately lowers the RMS that "anger" raised).
       - new_trait: fraction of new-trait feature checks that moved >= NEW_TRAIT_MIN_CHANGE
         in the expected direction.
-      - embedding_similarity: mean ECAPA cosine similarity to every prior round, clipped to [0,1].
+      - embedding_similarity: ECAPA cosine similarity to the original audio, clipped to [0,1].
       - same_words (if tagged): max(0, 1 - WER) of the Whisper transcript vs `script`,
         contractions expanded on both sides.
       - duration_fit (if fits_original_duration is tagged): 1 if Lock's duration_match
         <= fits_duration_tolerance(original_duration_sec) else 0.
       - pause_after_<word>: pause_after() must exceed the baseline by PAUSE_MIN_INCREASE_SEC.
-        Baseline = pause_after(pause_baseline_wav) (round 1 when it carries no pause note),
-        else 0. Counts as a new_trait check when the tag is new this round and as a
+        Baseline = pause_after(original_wav) (0 if the word is not found there). Counts as a new_trait check when the tag is new this round and as a
         retained_acoustic check when it is retained.
       retention_score = mean of the available sub-scores. A silent take scores 0 on the
       acoustic and ECAPA sub-scores (they cannot be dropped as NaN, or silence would outrank speech).
-    Raises GradingError if a round n>1 ends up with no computable sub-score (all NaN).
-    same_words / duration_fit are computed in round 1 too, but only reported in notes there.
+    Raises GradingError if a round ends up with no computable sub-score (all NaN).
     """
     feats = acoustic_features(wav_path)
     result = {
@@ -331,8 +330,8 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
             pause_pass[trait] = False
             result["notes"].append(f"{trait}: fail ('{word}' not heard or is the last word)")
             continue
-        base = pause_after(pause_baseline_wav, word) if pause_baseline_wav else math.nan
-        base_txt = "baseline 0 (no pause-free round 1)" if math.isnan(base) else f"baseline {base:.2f}s"
+        base = pause_after(original_wav, word)
+        base_txt = "original baseline 0 (word not found)" if math.isnan(base) else f"original baseline {base:.2f}s"
         base = 0.0 if math.isnan(base) else base
         pause_pass[trait] = (cur - base) >= PAUSE_MIN_INCREASE_SEC
         result["notes"].append(
@@ -367,15 +366,10 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
         result["notes"].append("unmapped traits: " + "|".join(unmapped))
         logger.warning("%s: traits with no acoustic mapping: %s", wav_path, unmapped)
 
-    if round_num == 1:
-        result["retention_score"] = 1.0
-        result["notes"].insert(0, "round 1 baseline (nothing to retain)")
-        return result
+    if not original_wav or not os.path.isfile(original_wav):
+        raise GradingError(f"round {round_num} has no original audio: {wav_path}")
 
-    if not prior_wav_paths:
-        raise GradingError(f"round {round_num} has no prior wavs: {wav_path}")
-
-    prev = acoustic_features(prior_wav_paths[-1])
+    prev = acoustic_features(original_wav)
     new_feats = {f for t in expected_new for f, _ in TRAIT_FEATURES.get(t, [])}
 
     def _check(traits, passes, skip_features=()):
@@ -409,12 +403,11 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
     result["new_trait"] = _check(expected_new, lambda signed: signed >= NEW_TRAIT_MIN_CHANGE)
 
     emb = ecapa_embedding(wav_path)
-    prior_embs = [ecapa_embedding(p) for p in prior_wav_paths]
-    if emb is not None and all(e is not None for e in prior_embs):
-        sims = [_cosine(emb, e) for e in prior_embs]
-        result["embedding_similarity"] = float(np.clip(np.mean(sims), 0.0, 1.0))
+    orig_emb = ecapa_embedding(original_wav)
+    if emb is not None and orig_emb is not None:
+        result["embedding_similarity"] = float(np.clip(_cosine(emb, orig_emb), 0.0, 1.0))
     else:
-        result["notes"].append("ecapa skipped: silent prior round")
+        result["notes"].append("ecapa skipped: silent original audio")
     return _finish(result, round_num, wav_path)
 
 
@@ -443,7 +436,9 @@ def _check_syncnet_setup():
         os.path.join(SYNCNET_DIR, "detectors", "s3fd", "weights", "sfd_face.pth"),
     ]
     missing = [p for p in required if not os.path.exists(p)]
-    if missing:
+    if missing and skip_missing:
+        logger.warning("skipping %d missing inputs (--skip-missing)", len(missing))
+    elif missing:
         raise GradingError(
             "SyncNet setup incomplete, refusing to score Lock. Missing: " + ", ".join(missing)
         )
@@ -479,6 +474,38 @@ def lse_from_dists(dists):
     return lse_d, lse_c, vshift - minidx
 
 
+def _syncnet_env():
+    env = dict(os.environ)
+    env["PATH"] = os.path.dirname(SYNCNET_PYTHON) + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def _video_duration(video_path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                          "-of", "csv=p=0", video_path], capture_output=True, text=True, check=True)
+    return float(out.stdout.strip())
+
+
+def _face_tracks_for(video_path, cache_dir=None):
+    """SyncNet face detection + tracking + crops of the ORIGINAL video, run once per video and
+    cached. Only the audio differs between takes, so the S3FD pass is identical for every take."""
+    cache_dir = cache_dir or os.path.join(os.path.expanduser("~"), ".cache", "evals_hackaton", "syncnet_faces")
+    out = os.path.join(cache_dir, os.path.splitext(os.path.basename(video_path))[0])
+    if os.path.isfile(os.path.join(out, "pywork", "take", "tracks.pckl")):
+        return out
+    tmp = out + f".tmp{os.getpid()}"
+    shutil.rmtree(tmp, ignore_errors=True)
+    _run([SYNCNET_PYTHON, "run_pipeline.py", "--videofile", os.path.abspath(video_path),
+          "--reference", "take", "--data_dir", tmp, "--min_track", str(SYNCNET_MIN_TRACK)],
+         cwd=SYNCNET_DIR, env=_syncnet_env())
+    if not os.path.isfile(os.path.join(out, "pywork", "take", "tracks.pckl")):
+        shutil.rmtree(out, ignore_errors=True)
+        os.replace(tmp, out)
+    else:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
 def score_lock(wav_path, video_path, original_duration_sec):
     """SyncNet LSE-D/LSE-C of wav_path dubbed onto the ORIGINAL video, plus duration match.
 
@@ -500,18 +527,32 @@ def score_lock(wav_path, video_path, original_duration_sec):
         "notes": [],
     }
 
-    env = dict(os.environ)
-    env["PATH"] = os.path.dirname(SYNCNET_PYTHON) + os.pathsep + env.get("PATH", "")
+    env = _syncnet_env()
     ref = "take"
+    face_dir = _face_tracks_for(video_path)
+    with open(os.path.join(face_dir, "pywork", ref, "tracks.pckl"), "rb") as f:
+        vidtracks = pickle.load(f)
     with tempfile.TemporaryDirectory(prefix="syncnet_") as work:
-        muxed = os.path.join(work, "dubbed.mp4")
-        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-i", wav_path,
-              "-filter_complex", "[1:a]apad[a]", "-map", "0:v:0", "-map", "[a]",
-              "-shortest", "-c:v", "libx264", "-c:a", "aac", muxed], env=env)
+        # Same input SyncNet saw before (take audio padded/trimmed to the video length, 16 kHz
+        # mono), re-cut per face track and muxed onto the cached face crops of the original video.
         data_dir = os.path.join(work, "syncnet_data")
-        common = ["--videofile", muxed, "--reference", ref, "--data_dir", data_dir]
-        _run([SYNCNET_PYTHON, "run_pipeline.py", *common,
-              "--min_track", str(SYNCNET_MIN_TRACK)], cwd=SYNCNET_DIR, env=env)
+        crop_dir = os.path.join(data_dir, "pycrop", ref)
+        os.makedirs(crop_dir)
+        os.makedirs(os.path.join(data_dir, "pywork", ref))
+        audio = os.path.join(work, "audio.wav")
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav_path, "-af",
+              f"apad,atrim=0:{_video_duration(video_path):.3f}", "-ac", "1", "-ar", "16000",
+              "-acodec", "pcm_s16le", audio], env=env)
+        for ii, vt in enumerate(vidtracks):
+            frames = vt["track"]["frame"]
+            seg = os.path.join(work, f"seg{ii}.wav")
+            _run(["ffmpeg", "-y", "-loglevel", "error", "-i", audio,
+                  "-ss", "%.3f" % (frames[0] / 25), "-to", "%.3f" % ((frames[-1] + 1) / 25), seg], env=env)
+            _run(["ffmpeg", "-y", "-loglevel", "error",
+                  "-i", os.path.join(face_dir, "pycrop", ref, "%05d.avi" % ii), "-i", seg,
+                  "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "copy",
+                  os.path.join(crop_dir, "%05d.avi" % ii)], env=env)
+        common = ["--videofile", video_path, "--reference", ref, "--data_dir", data_dir]
         _run([SYNCNET_PYTHON, "run_syncnet.py", *common,
               "--initial_model", os.path.join("data", "syncnet_v2.model")],
              cwd=SYNCNET_DIR, env=env)
@@ -566,31 +607,33 @@ def video_path_for(clips_dir, task):
 
 
 SUMMARY_COLUMNS = [
-    "model_id", "round", "n_rows", "retention_score", "lipsync_lse_d", "lipsync_lse_c",
+    "model_id", "path", "round", "n_rows", "retention_score", "lipsync_lse_d", "lipsync_lse_c",
     "duration_match", "same_words", "fits_duration_rate", "directability_score",
 ]
 
 
 def write_summary(detail, summary_path):
-    """Cross-model summary: for every model_id, one row per round plus an `all` (overall mean)
-    row, models in alphabetical order. Retention `all` excludes round 1 (always the 1.0
-    baseline), and so does directability_score `all`, which is built on it.
-    same_words / fits_duration_rate include round 1."""
+    """Cross-model summary: for every model_id x path (literal / director / all), one row per
+    round plus an `all` (overall mean) row, models in alphabetical order. Every round is scored
+    against the original audio, so round 1 is included in every mean."""
     def mean(vals):
         vals = [v for v in vals if v is not None and not math.isnan(v)]
         return _fmt(float(np.mean(vals))) if vals else ""
 
     out = []
-    for model_id in sorted({d["model_id"] for d in detail}):
-        rows = [d for d in detail if d["model_id"] == model_id]
+    for model_id, path in [(m, p) for m in sorted({d["model_id"] for d in detail})
+                           for p in ("literal", "director", "all")]:
+        rows = [d for d in detail if d["model_id"] == model_id and path in ("all", d["path"])]
+        if not rows:
+            continue
         groups = [(str(n), [d for d in rows if d["round"] == n])
                   for n in sorted({d["round"] for d in rows})]
         groups.append(("all", rows))
         for label, grp in groups:
-            scored = [d for d in grp if not (label == "all" and d["round"] == 1)]
+            scored = grp
             ret = [d["retention_score"] for d in scored]
             out.append({
-                "model_id": model_id, "round": label, "n_rows": len(grp),
+                "model_id": model_id, "path": path, "round": label, "n_rows": len(grp),
                 "retention_score": mean(ret),
                 "lipsync_lse_d": mean(d["lse_d"] for d in grp),
                 "lipsync_lse_c": mean(d["lse_c"] for d in grp),
@@ -611,8 +654,24 @@ def task_script(task):
     return task.get("script") or task.get("line_text")
 
 
+def task_path(task):
+    """'literal' or 'director' (tasks.json `track`, else round 1's `note_style`)."""
+    return task.get("track") or task["rounds"][0].get("note_style") or "literal"
+
+
+def original_audio_for(video_path, cache_dir=None):
+    """The clip's original, pre-instruction audio as 16 kHz mono wav (cached)."""
+    cache_dir = cache_dir or os.path.join(os.path.expanduser("~"), ".cache", "evals_hackaton", "original_audio")
+    os.makedirs(cache_dir, exist_ok=True)
+    out = os.path.join(cache_dir, os.path.splitext(os.path.basename(video_path))[0] + ".wav")
+    if not os.path.isfile(out):
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-vn", "-ac", "1",
+              "-ar", "16000", out])
+    return out
+
+
 def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=None,
-            summary_path=None):
+            summary_path=None, skip_missing=False):
     results_path = results_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "results.csv")
     summary_path = summary_path or os.path.join(os.path.dirname(os.path.abspath(results_path)), "summary.csv")
     if os.path.realpath(results_path) == os.path.realpath(summary_path):
@@ -648,47 +707,50 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
             clip_id = task["clip_id"]
             video = video_path_for(clips_dir, task)
             rounds = sorted(task["rounds"], key=lambda r: r["round"])
-            prior = []
-            first_tags = rounds[0]["expected_retained_traits"] + rounds[0]["expected_new_traits"]
-            first_has_pause = any(PAUSE_TRAIT.fullmatch(t) for t in first_tags)
+            path = task_path(task)
+            if not os.path.isfile(video):
+                continue
+            original_wav = original_audio_for(video)
             for rnd in rounds:
                 n = rnd["round"]
                 wav = wav_path_for(outputs_dir, model_id, clip_id, n)
+                if skip_missing and not os.path.isfile(wav):
+                    continue
                 logger.info("scoring %s / %s / round %d", model_id, clip_id, n)
                 lock = score_lock(wav, video, task["original_duration_sec"])
                 ret = score_retention(wav, n, rnd["expected_retained_traits"],
-                                      rnd["expected_new_traits"], list(prior),
+                                      rnd["expected_new_traits"], original_wav,
                                       script=task_script(task),
                                       duration_match=lock["duration_match"],
-                                      original_duration_sec=task["original_duration_sec"],
-                                      pause_baseline_wav=(
-                                          None if first_has_pause or n == rounds[0]["round"]
-                                          else wav_path_for(outputs_dir, model_id, clip_id,
-                                                            rounds[0]["round"])))
+                                      original_duration_sec=task["original_duration_sec"])
                 direct = directability(ret["retention_score"], lock["lse_c"])
                 notes = ret["notes"] + lock["notes"] + [f"lock_norm={lock_norm(lock['lse_c']):.4f}"]
-                if n > 1:
+                if True:
                     notes.append("sub: " + " ".join(
                         f"{k}={_fmt(ret[k]) or 'n/a'}" for k in SUB_SCORES))
                 rows.append({
                     "model_id": model_id,
                     "clip_id": clip_id,
+                    "base_clip_id": task.get("base_clip_id", clip_id),
+                    "path": path,
                     "round": n,
                     "retention_score": _fmt(ret["retention_score"]),
                     "lipsync_lse_d": _fmt(lock["lse_d"]),
                     "lipsync_lse_c": _fmt(lock["lse_c"]),
                     "duration_match": _fmt(lock["duration_match"]),
+                    "same_words": _fmt(ret["same_words"]),
+                    "duration_fit": _fmt(ret["duration_fit"]),
                     "directability_score": _fmt(direct),
                     "notes": "; ".join(notes),
                 })
                 detail.append({
-                    "model_id": model_id, "round": n,
+                    "model_id": model_id, "path": path, "round": n,
                     "retention_score": ret["retention_score"], "lse_d": lock["lse_d"],
                     "lse_c": lock["lse_c"], "duration_match": lock["duration_match"],
                     "same_words": ret["same_words"], "duration_fit": ret["duration_fit"],
                     "directability": direct,
                 })
-                prior.append(wav)
+                _write_results(rows, results_path)
 
     with open(results_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=RESULT_COLUMNS)
@@ -697,6 +759,33 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
     logger.info("wrote %d rows to %s", len(rows), results_path)
     write_summary(detail, summary_path)
     return rows
+
+
+def _write_results(rows, results_path):
+    tmp = results_path + ".partial"
+    with open(tmp, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=RESULT_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(tmp, results_path)
+
+
+def summarize_results(results_paths, summary_path):
+    """Merge per-model results CSVs into one summary (no rescoring)."""
+    def num(x):
+        return float(x) if x not in ("", None) else math.nan
+    detail = []
+    for p in results_paths:
+        with open(p) as f:
+            for r in csv.DictReader(f):
+                detail.append({
+                    "model_id": r["model_id"], "path": r["path"], "round": int(r["round"]),
+                    "retention_score": num(r["retention_score"]), "lse_d": num(r["lipsync_lse_d"]),
+                    "lse_c": num(r["lipsync_lse_c"]), "duration_match": num(r["duration_match"]),
+                    "same_words": num(r["same_words"]), "duration_fit": num(r["duration_fit"]),
+                    "directability": num(r["directability_score"]),
+                })
+    return write_summary(detail, summary_path)
 
 
 def main(argv=None):
@@ -708,11 +797,20 @@ def main(argv=None):
     p.add_argument("--results", default=os.path.join(REPO_ROOT, "grading", "results.csv"))
     p.add_argument("--summary", help="per-model averages (default: summary.csv next to --results)")
     p.add_argument("--models", nargs="*", help="model_ids to score (default: every folder in outputs-dir)")
+    p.add_argument("--skip-missing", action="store_true",
+                   help="score the takes that exist instead of failing on missing ones (partial runs)")
+    p.add_argument("--summarize", nargs="+", metavar="RESULTS_CSV",
+                   help="only merge these results CSVs into --summary (no rescoring)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
+        if args.summarize:
+            summarize_results(args.summarize, args.summary or os.path.join(
+                os.path.dirname(os.path.abspath(args.results)), "summary.csv"))
+            return 0
         models = args.models or discover_models(args.outputs_dir)
-        run_all(args.tasks, args.outputs_dir, args.clips_dir, models, args.results, args.summary)
+        run_all(args.tasks, args.outputs_dir, args.clips_dir, models, args.results, args.summary,
+                skip_missing=args.skip_missing)
     except GradingError as e:
         logger.error("%s", e)
         return 1

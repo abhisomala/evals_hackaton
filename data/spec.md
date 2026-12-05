@@ -26,6 +26,16 @@ can run against real data instead of placeholders.
 5. Update `data/tasks.json` replacing the 2 placeholder entries with the real finalized set.
    Schema must not change — same keys, same structure, only values change.
 
+## Two-path design (current tasks.json)
+Every source clip appears twice, as two independent 3-round compounding note sequences:
+- `<clip>_literal` — explicit acoustic notes ("Speak quieter." -> "Lower your pitch." -> "Add a short pause after 'stop'").
+- `<clip>_director` — indirect scene notes aimed at the same traits ("The baby finally fell asleep in the back seat." -> ...).
+Both paths of a clip target the same trait in the same round, so they differ only in how the note is phrased.
+Each round's `instruction` restates every earlier note of its own path; `note_only` is the newest note alone.
+Per-task fields added for this: `track` (`literal` | `director`, the path), `base_clip_id` (the shared
+source clip, e.g. `cremad_07`), and per-round `note_style` (same as `track`). 20 clips x 2 paths = 40 tasks,
+120 takes per model.
+
 ## Output contract
 - `data/tasks.json` — final version, schema frozen, consumed by both Generation and Grading
 - `data/clips/<clip_id>.mp4` — one file per clip_id referenced in tasks.json
