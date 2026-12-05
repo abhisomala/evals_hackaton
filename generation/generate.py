@@ -39,6 +39,8 @@ from typing import Any
 import httpx
 
 GEN_DIR = Path(__file__).resolve().parent
+if str(GEN_DIR) not in sys.path:  # sibling modules (step_audio_config) also under `python -m`
+    sys.path.insert(0, str(GEN_DIR))
 REPO_ROOT = GEN_DIR.parent
 DEFAULT_TASKS = REPO_ROOT / "data" / "tasks.json"
 DEFAULT_OUTPUT = GEN_DIR / "outputs"
@@ -396,6 +398,7 @@ class RoundRequest:
     prior_audio_path: str | None
     target_duration_sec: float | None
     state: dict[str, Any] = field(default_factory=dict)  # backend-specific carry-over between rounds
+    source_file: str | None = None  # the clip's original video (tasks.json source_file), repo-relative
 
 
 @dataclass
@@ -416,6 +419,12 @@ class Backend:
     @property
     def api_key(self) -> str:
         return os.environ[self.env_key]
+
+    def credential_problem(self) -> str | None:
+        """Why this backend can't authenticate, or None. Checked in preflight (not in dry runs)."""
+        if not os.environ.get(self.env_key):
+            return f"{self.model_id}: {self.env_key} is not set"
+        return None
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
         """Return (api_params, prior_audio_info) without calling the API."""
@@ -626,12 +635,190 @@ class GeminiTTSViaGateway(Backend):
         return audio_from_wav_bytes(base64.b64decode(data["audio"])), {}
 
 
+# Step-Audio-EditX only accepts fixed labels (see its tts_infer.py --edit-info choices), so each
+# ElevenLabs-lexicon control is mapped to the closest label. Best effort, and said so in the
+# writeup: there is no pitch edit, so lower pitch uses the "deeply" style and higher pitch the
+# "surprised" emotion; volume uses the "loudly" / "whisper" styles.
+STEP_AUDIO_TAG_LABELS: dict[str, tuple[str, str]] = {
+    "projecting loudly": ("style", "loudly"),
+    "shouting": ("style", "shout"),
+    "quietly": ("style", "whisper"),
+    "whispers": ("style", "whisper"),
+    "lower, deeper voice": ("style", "deeply"),
+    "higher pitch": ("emotion", "surprised"),
+    "surprised": ("emotion", "surprised"),
+    "angry": ("emotion", "angry"),
+    "sad": ("emotion", "sad"),
+    "happy": ("emotion", "happy"),
+    "excited": ("emotion", "excited"),
+    "fearful": ("emotion", "fear"),
+    "nervous": ("emotion", "fear"),
+    "disgusted": ("emotion", "disgusted"),
+    "tired": ("emotion", "depressed"),
+    "calm": ("style", "gentle"),
+    "warmly": ("style", "warm"),
+    "hesitant": ("style", "shy"),
+    "sarcastic": ("style", "arrogant"),
+}
+# Speed label for each (previous pace, new pace) change. A full swing (slower -> faster) is two
+# steps, and going back to normal pace is one step the other way.
+STEP_AUDIO_SPEED_LABELS: dict[tuple[float, float], str] = {
+    (1.0, 0.85): "slower", (1.0, 1.15): "faster",
+    (0.85, 1.0): "faster", (1.15, 1.0): "slower",
+    (0.85, 1.15): "more faster", (1.15, 0.85): "more slower",
+}
+
+
+def step_audio_round_plan(script: str, prior: list[str], note: str) -> dict[str, Any]:
+    """What one round asks Step-Audio-EditX to do, given the notes before it.
+
+    Unlike the TTS models, Step-Audio-EditX edits the previous take, so a round applies only
+    what the newest note ADDS. "Keep the lower pitch" needs no edit: the previous take already
+    has it, and whether it survives the new edit is exactly what retention measures.
+    A new pause re-voices the line with "..." after the word ("clone" in the same voice), then
+    the new style/emotion/speed edits are applied on top.
+    """
+    before, after = notes_to_controls(prior), notes_to_controls(prior + [note])
+    ops: list[dict[str, Any]] = []
+    unexpressed: list[str] = []
+    if [w.lower() for w in after.pauses] != [w.lower() for w in before.pauses]:
+        ops.append({"edit_type": "clone", "target_text": insert_pauses(script, after.pauses)})
+    # A label an earlier round already applied is in the previous take; don't apply it twice
+    # (e.g. "quietly" then "whispers" both map to the whisper style).
+    seen = {STEP_AUDIO_TAG_LABELS[t] for t in before.tags if t in STEP_AUDIO_TAG_LABELS}
+    for tag in after.tags:
+        if tag in before.tags:
+            continue
+        label = STEP_AUDIO_TAG_LABELS.get(tag)
+        if label is None:
+            unexpressed.append(f"tag [{tag}] has no Step-Audio-EditX label")
+        elif label not in seen:
+            seen.add(label)
+            ops.append({"edit_type": label[0], "edit_info": label[1]})
+    if after.speed != before.speed:
+        pace = (before.speed or 1.0, after.speed or 1.0)  # None = normal pace
+        speed_label = STEP_AUDIO_SPEED_LABELS.get(pace)
+        if speed_label:
+            ops.append({"edit_type": "speed", "edit_info": speed_label})
+        else:
+            unexpressed.append(f"pace {pace[0]} -> {pace[1]} has no Step-Audio-EditX label")
+    unexpressed += [f"removed [{t}]" for t in before.tags if t not in after.tags]
+    return {
+        "prompt_text": insert_pauses(script, before.pauses),  # transcript of the input take
+        "ops": ops,
+        "unexpressed": unexpressed,
+    }
+
+
+class StepAudioEditXOnModal(Backend):
+    """Step-Audio-EditX on Modal (generation/modal_step_audio.py). Edits the previous take.
+
+    Round 1 edits the actor's original audio, extracted from the clip's source video; each
+    later round edits the round before. Requires `pip install modal`, `modal setup`, and the
+    app deployed with `python3 -m modal deploy generation/modal_step_audio.py`.
+    """
+
+    model_id = "step-audio-editx"
+    env_key = ""  # Modal authenticates with its own token (~/.modal.toml), not an env var
+
+    def credential_problem(self) -> str | None:
+        try:
+            import modal  # noqa: F401
+        except ImportError:
+            return f"{self.model_id}: the `modal` package is not installed (pip3 install modal)"
+        from step_audio_config import APP_NAME, CLASS_NAME
+
+        # Looks the deployed class up on Modal: catches a missing login or an undeployed app
+        # before any other model's paid calls, instead of failing every clip later.
+        try:
+            modal.Cls.from_name(APP_NAME, CLASS_NAME).hydrate()
+        except modal.exception.NotFoundError:
+            return (f"{self.model_id}: Modal app '{APP_NAME}' is not deployed "
+                    "(python3 -m modal deploy generation/modal_step_audio.py)")
+        except modal.exception.AuthError:
+            return f"{self.model_id}: not logged in to Modal (python3 -m modal setup)"
+        except Exception as exc:  # network etc.
+            return f"{self.model_id}: could not reach Modal: {type(exc).__name__}: {exc}"
+        return None
+
+    def preflight(self, tasks: list[dict]) -> list[str]:
+        problems = ElevenLabsV3(None).preflight(tasks)  # same note lexicons
+        problems = [p.replace("eleven_v3:", f"{self.model_id}:", 1) for p in problems]
+        for task in tasks:
+            src = task.get("source_file")
+            if not src or not (REPO_ROOT / src).exists():
+                problems.append(f"{self.model_id}: {task['clip_id']}: source video not found: {src!r}")
+            prior: list[str] = []
+            for rnd in task["rounds"]:
+                try:
+                    plan = step_audio_round_plan(task.get("script") or "", prior, rnd["instruction"])
+                except PipelineError:
+                    break  # already reported by the lexicon preflight
+                # A round with no ops is fine ("keep the pitch": the take passes through unedited).
+                # One whose new traits all have no label fails only that clip, in call().
+                prior.append(rnd["instruction"])
+        return problems
+
+    def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        from step_audio_config import APP_NAME, CLASS_NAME, GPU, REPO_COMMIT  # no `modal` needed
+
+        plan = step_audio_round_plan(req.line, req.prior_instructions, req.instruction)
+        first = req.round_num == 1
+        api_params = {
+            "endpoint": f"modal://{APP_NAME}/{CLASS_NAME}.run",
+            "repo_commit": REPO_COMMIT,
+            "gpu": GPU,
+            "input": f"audio of {req.source_file}" if first else "previous round's take",
+            "prompt_text": plan["prompt_text"],
+            "ops": plan["ops"],
+            "unexpressed": plan["unexpressed"],
+            "direction_channel": "edit labels for the newest note only, applied to the previous take",
+            "target_duration_sent": False,
+        }
+        prior_audio = {
+            "path": req.prior_audio_path,
+            "used": not first,
+            "how": (
+                f"round 1 edits the actor's original audio from {req.source_file}"
+                if first else "this round edits the previous take"
+            ),
+        }
+        return api_params, prior_audio
+
+    def call(self, req: RoundRequest, api_params: dict[str, Any]) -> tuple[Audio, dict[str, Any]]:
+        import modal
+
+        from step_audio_config import APP_NAME, CLASS_NAME
+
+        if not api_params["ops"] and api_params["unexpressed"]:
+            raise PipelineError(
+                f"round {req.round_num}: nothing in the note can be expressed as a Step-Audio-EditX "
+                f"edit ({'; '.join(api_params['unexpressed'])}): {req.instruction!r}"
+            )
+        if req.round_num == 1:
+            source, kind = (REPO_ROOT / req.source_file).read_bytes(), "video"
+        else:
+            source, kind = Path(req.prior_audio_path).read_bytes(), "wav"
+        cls = modal.Cls.from_name(APP_NAME, CLASS_NAME)
+        try:
+            result = cls().run.remote(source, kind, api_params["prompt_text"], api_params["ops"])
+        except modal.exception.NotFoundError as exc:
+            raise PipelineError(
+                f"Modal app '{APP_NAME}' is not deployed: "
+                "python3 -m modal deploy generation/modal_step_audio.py"
+            ) from exc
+        return audio_from_wav_bytes(result["wav"]), {}
+
+
 BACKENDS: dict[str, type[Backend]] = {
-    b.model_id: b for b in (ElevenLabsV3, ElevenLabsV4, OpenAIMiniTTS, GeminiTTSViaGateway)
+    b.model_id: b for b in (
+        ElevenLabsV3, ElevenLabsV4, OpenAIMiniTTS, GeminiTTSViaGateway, StepAudioEditXOnModal
+    )
 }
 # Hume Octave was in Tier 1 but was dropped: no credits.
 TIER1 = ["eleven_v3", "gpt-4o-mini-tts"]
 TIER2 = ["eleven_v4", "gemini-tts"]  # spec: add once Tier 1 runs clean; run with --models ...
+TIER3 = ["step-audio-editx"]  # spec: one open-source stretch model, on Modal
 
 
 # --------------------------------------------------------------------------------------
@@ -666,6 +853,7 @@ def generate_round(
     clip_dir: Path,
     state: dict[str, Any],
     dry_run: bool = False,
+    source_file: str | None = None,
 ) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """Generate one round for one model and clip.
 
@@ -681,6 +869,7 @@ def generate_round(
         prior_audio_path=prior_audio_path,
         target_duration_sec=target_duration_sec,
         state=state,
+        source_file=source_file,
     )
     result = backend.run(req, dry_run)
     wav_path = clip_dir / f"round_{round_num}.wav"
@@ -712,6 +901,7 @@ def planned_api_params(backend: Backend, task: dict, line: str) -> list[dict[str
             clip_id=task["clip_id"], round_num=rnd["round"], line=line, instruction=rnd["instruction"],
             prior_instructions=list(prior), prior_audio_path=None,
             target_duration_sec=task.get("original_duration_sec"),
+            source_file=task.get("source_file"),
         )
         params.append(json.loads(json.dumps(backend.build(req)[0])))
         prior.append(rnd["instruction"])
@@ -814,6 +1004,7 @@ def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_r
             prior_audio_path,
             line=line,
             target_duration_sec=task.get("original_duration_sec"),
+            source_file=task.get("source_file"),
             clip_dir=work_dir,
             state=state,
             dry_run=dry_run,
@@ -872,8 +1063,8 @@ def run_all_tasks(
     backends = [BACKENDS[m](None) for m in model_ids]
     for backend in backends:
         problems += backend.preflight(tasks)
-        if not dry_run and not os.environ.get(backend.env_key):
-            problems.append(f"{backend.model_id}: {backend.env_key} is not set")
+        if not dry_run and (problem := backend.credential_problem()):
+            problems.append(problem)
     if problems:
         raise PipelineError("Preflight failed:\n  - " + "\n  - ".join(problems))
     client = None if dry_run else httpx.Client(timeout=HTTP_TIMEOUT)
@@ -931,7 +1122,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help="where outputs/<model_id>/... go")
     parser.add_argument(
         "--models", nargs="+", default=TIER1,
-        help=f"model_ids to run (default: {' '.join(TIER1)}; also available: {' '.join(TIER2)})",
+        help=f"model_ids to run (default: {' '.join(TIER1)}; also available: {' '.join(TIER2 + TIER3)})",
     )
     parser.add_argument("--clips", nargs="+", help="only these clip_ids (default: all in tasks.json)")
     parser.add_argument("--dry-run", action="store_true", help="print what would be sent; no API calls, no files")

@@ -11,12 +11,15 @@ python generation/generate.py --models eleven_v3 --clips cremad_01      # one mo
 python generation/generate.py --force              # redo clips that are already complete
 python generation/generate.py --models eleven_v4    # Tier 2: Eleven v4
 python generation/generate.py --models eleven_v3 gpt-4o-mini-tts gemini-tts   # add Tier 2 Gemini
+python generation/generate.py --models step-audio-editx                      # Tier 3, on Modal
 ```
 
 (Use `python3` if your machine has no `python` command.)
 
 API keys come from the environment or a repo-root `.env` (gitignored):
 `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, and `AI_GATEWAY_API_KEY` (Vercel AI Gateway) for `gemini-tts`.
+`step-audio-editx` uses your Modal login instead (`pip3 install modal`, `python3 -m modal setup`)
+and needs the app deployed once: `python3 -m modal deploy generation/modal_step_audio.py`.
 Optional overrides: `ELEVENLABS_VOICE_ID`, `OPENAI_TTS_VOICE`, `GEMINI_TTS_VOICE`
 (default `Kore`), `GEMINI_TTS_MODEL` (default `google/gemini-3.8-flash-tts`).
 One voice per model is used for every clip and round.
@@ -39,8 +42,8 @@ outputs/<model_id>/<clip_id>/generation_log.json
 ```
 
 model_ids: `eleven_v3`, `gpt-4o-mini-tts` (Tier 1; Hume Octave dropped: no credits),
-`eleven_v4` (Tier 2, same key and controls as v3) and `gemini-tts` (Tier 2, through Vercel
-AI Gateway). Person C's scorer reads this
+`eleven_v4` (Tier 2, same key and controls as v3), `gemini-tts` (Tier 2, through Vercel
+AI Gateway) and `step-audio-editx` (Tier 3, on Modal). Person C's scorer reads this
 pattern. WAVs are 16-bit mono; the sample rate is whatever the vendor returns (24 kHz for
 ElevenLabs and OpenAI).
 
@@ -56,12 +59,25 @@ the previous take was sent), `output`, `duration_sec` and `target_duration_sec`.
 | `eleven_v4` | Same as `eleven_v3` (same tags, pauses and speed), so the comparison isolates the model | No, the API takes no reference audio |
 | `gpt-4o-mini-tts` | All notes so far plus the target duration, in `instructions` | No, the API takes no reference audio |
 | `gemini-tts` | Same text as `gpt-4o-mini-tts`, in the gateway's `instructions` field | No, the gateway speech endpoint takes no reference audio |
+| `step-audio-editx` | Only what the newest note adds, as fixed edit labels (see below) | Yes: it edits the previous take; round 1 edits the actor's original audio |
 
 `gemini-tts` calls Gemini through Vercel AI Gateway's speech endpoint, not Google directly.
 The gateway reports options it didn't apply as `warnings` instead of failing, so any
 warning fails that clip: a stripped `instructions` would otherwise produce an undirected
 take. Make one real call (`--models gemini-tts --clips cremad_01`) and listen before the
 full run, to check the directions are followed and not read aloud.
+
+`step-audio-editx` runs Step-Audio-EditX (StepFun, pinned commit) on a Modal GPU via
+`modal_step_audio.py`. It is an audio *editor*, not TTS: round 1 edits the actor's original
+audio (extracted from the clip's `source_file`), each later round edits the previous take,
+and a round applies only what its note adds ("keep …" needs no edit, so retention is
+entirely the model's doing; a keep-only round passes the take through unedited, and a note
+whose new traits have no label fails that clip only). It only accepts fixed labels and has no pitch, volume or pause
+control, so notes map to the closest label (`STEP_AUDIO_TAG_LABELS` in `generate.py`):
+louder → style `loudly`, quieter → style `whisper`, lower pitch → style `deeply`, higher
+pitch → emotion `surprised` (weak), and a pause re-voices the line with `...` after the
+word in the same voice (`clone`), which may not preserve earlier edits. Say this in the
+writeup alongside the ElevenLabs translation caveat.
 
 ElevenLabs has no free-text instruction field, so its notes are translated by the lexicons
 in `generate.py`, applied in order:
