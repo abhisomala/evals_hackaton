@@ -17,7 +17,11 @@ If a studio wants to put AI dubbing into a real pipeline, "sounds right once" is
 
 ## What we test
 
-CREMA-D clips carried through rounds of compounding director notes, each take scored on whether it kept every prior instruction (Retention) and whether it still locks to the original, unedited footage (Lock). Full task design, grader methodology, and results are in [writeup/README.md](writeup/README.md).
+CREMA-D clips carried through two compounding note sequences, literal and director-style, each take scored on whether it kept the instructed trait (Retention) and whether it still locks to the original, unedited footage (Lock).
+
+**Headline result:** across four models (two ElevenLabs versions, Step-Audio-EditX, IndexTTS2), 72% of takes drift 8+ frames out of lip-sync once notes compound — retention of the voice and words stays high throughout, the failure is timing, not content.
+
+Full task design, grader methodology, and results are in [writeup/README.md](writeup/README.md).
 
 ## Data sources
 - RAVDESS (CC BY-NC-SA)
