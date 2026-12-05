@@ -407,6 +407,7 @@ class RoundResult:
     api_params: dict[str, Any]
     prior_audio: dict[str, Any]  # how (or whether) the previous take was used
     state: dict[str, Any]
+    response: dict[str, Any] = field(default_factory=dict)  # what the model reported back
 
 
 class Backend:
@@ -442,8 +443,9 @@ class Backend:
         api_params, prior_audio = self.build(req)
         if dry_run:
             return RoundResult(None, api_params, prior_audio, req.state)
+        self.last_response: dict[str, Any] = {}  # call() may fill this; it is logged
         audio, state = self.call(req, api_params)
-        return RoundResult(audio, api_params, prior_audio, state)
+        return RoundResult(audio, api_params, prior_audio, state, self.last_response)
 
 
 class ElevenLabsV3(Backend):
@@ -722,24 +724,9 @@ class StepAudioEditXOnModal(Backend):
     env_key = ""  # Modal authenticates with its own token (~/.modal.toml), not an env var
 
     def credential_problem(self) -> str | None:
-        try:
-            import modal  # noqa: F401
-        except ImportError:
-            return f"{self.model_id}: the `modal` package is not installed (pip3 install modal)"
         from step_audio_config import APP_NAME, CLASS_NAME
 
-        # Looks the deployed class up on Modal: catches a missing login or an undeployed app
-        # before any other model's paid calls, instead of failing every clip later.
-        try:
-            modal.Cls.from_name(APP_NAME, CLASS_NAME).hydrate()
-        except modal.exception.NotFoundError:
-            return (f"{self.model_id}: Modal app '{APP_NAME}' is not deployed "
-                    "(python3 -m modal deploy generation/modal_step_audio.py)")
-        except modal.exception.AuthError:
-            return f"{self.model_id}: not logged in to Modal (python3 -m modal setup)"
-        except Exception as exc:  # network etc.
-            return f"{self.model_id}: could not reach Modal: {type(exc).__name__}: {exc}"
-        return None
+        return modal_deploy_problem(self.model_id, APP_NAME, CLASS_NAME, "modal_step_audio.py")
 
     def preflight(self, tasks: list[dict]) -> list[str]:
         problems = ElevenLabsV3(None).preflight(tasks)  # same note lexicons
@@ -801,7 +788,7 @@ class StepAudioEditXOnModal(Backend):
             source, kind = Path(req.prior_audio_path).read_bytes(), "wav"
         cls = modal.Cls.from_name(APP_NAME, CLASS_NAME)
         try:
-            result = cls().run.remote(source, kind, api_params["prompt_text"], api_params["ops"])
+            result = modal_call(cls().run, source, kind, api_params["prompt_text"], api_params["ops"])
         except modal.exception.NotFoundError as exc:
             raise PipelineError(
                 f"Modal app '{APP_NAME}' is not deployed: "
@@ -810,15 +797,131 @@ class StepAudioEditXOnModal(Backend):
         return audio_from_wav_bytes(result["wav"]), {}
 
 
+# Longest a Modal call may take: a cold start that downloads weights fits well inside it.
+# Without a limit, an app whose container crash-loops on startup makes .remote() wait forever.
+MODAL_CALL_TIMEOUT_SEC = 1200
+
+
+def modal_call(method: Any, *args: Any) -> Any:
+    """method.remote(*args), but failing the clip after MODAL_CALL_TIMEOUT_SEC."""
+    import modal
+
+    call = method.spawn(*args)
+    try:
+        return call.get(timeout=MODAL_CALL_TIMEOUT_SEC)
+    except (TimeoutError, modal.exception.TimeoutError) as exc:
+        call.cancel()
+        raise PipelineError(
+            f"Modal call took over {MODAL_CALL_TIMEOUT_SEC}s; if its container is crash-looping, "
+            "see `python3 -m modal app logs <app>`"
+        ) from exc
+
+
+def modal_deploy_problem(model_id: str, app_name: str, class_name: str, script: str) -> str | None:
+    """Why a Modal-hosted backend can't run (not installed, not logged in, not deployed)."""
+    try:
+        import modal
+    except ImportError:
+        return f"{model_id}: the `modal` package is not installed (pip3 install modal)"
+    # Looks the deployed class up on Modal: catches a missing login or an undeployed app
+    # before any other model's paid calls, instead of failing every clip later.
+    try:
+        modal.Cls.from_name(app_name, class_name).hydrate()
+    except modal.exception.NotFoundError:
+        return (f"{model_id}: Modal app '{app_name}' is not deployed "
+                f"(python3 -m modal deploy generation/{script})")
+    except modal.exception.AuthError:
+        return f"{model_id}: not logged in to Modal (python3 -m modal setup)"
+    except Exception as exc:  # network etc.
+        return f"{model_id}: could not reach Modal: {type(exc).__name__}: {exc}"
+    return None
+
+
+class IndexTTS2OnModal(Backend):
+    """IndexTTS2 on Modal (generation/modal_indextts2.py): zero-shot TTS in the actor's voice.
+
+    Every round speaks the clip's line in the voice of the actor's original audio (extracted
+    from the clip's source video) and sends all notes so far as `emo_text`, the model's only
+    free-text channel. A bundled Qwen model turns that text into 8 emotion scores, which are
+    logged under `response`. Pitch, volume, pause and duration notes have no channel, so they
+    only count if the emotion model happens to pick them up; the writeup should say so.
+    """
+
+    model_id = "indextts2"
+    env_key = ""  # Modal authenticates with its own token (~/.modal.toml), not an env var
+
+    def credential_problem(self) -> str | None:
+        from indextts2_config import APP_NAME, CLASS_NAME
+
+        return modal_deploy_problem(self.model_id, APP_NAME, CLASS_NAME, "modal_indextts2.py")
+
+    def preflight(self, tasks: list[dict]) -> list[str]:
+        problems = []
+        for task in tasks:
+            src = task.get("source_file")
+            if not src or not (REPO_ROOT / src).exists():
+                problems.append(f"{self.model_id}: {task['clip_id']}: source video not found: {src!r}")
+        return problems
+
+    def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        from indextts2_config import (
+            APP_NAME, CLASS_NAME, EMO_ALPHA, GPU, REPO_COMMIT, SEED, WEIGHTS_REPO, WEIGHTS_REVISION,
+        )
+
+        api_params = {
+            "endpoint": f"modal://{APP_NAME}/{CLASS_NAME}.run",
+            "repo_commit": REPO_COMMIT,
+            "weights": f"{WEIGHTS_REPO}@{WEIGHTS_REVISION}",
+            "gpu": GPU,
+            "text": req.line,
+            "voice_reference": f"audio of {req.source_file}",
+            # Just the notes: emo_text goes to an emotion classifier, so the ADR framing and
+            # target duration that compose_direction adds for the instruction-following models
+            # would only dilute it.
+            "emo_text": " ".join(req.prior_instructions + [req.instruction]),
+            "emo_alpha": EMO_ALPHA,
+            "seed": SEED,
+            "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+            "target_duration_sent": False,
+        }
+        prior_audio = {
+            "path": req.prior_audio_path,
+            "used": False,
+            "how": (
+                "not sent: every round is voiced from the actor's original audio, "
+                "with the note history in emo_text"
+            ),
+        }
+        return api_params, prior_audio
+
+    def call(self, req: RoundRequest, api_params: dict[str, Any]) -> tuple[Audio, dict[str, Any]]:
+        import modal
+
+        from indextts2_config import APP_NAME, CLASS_NAME
+
+        source = (REPO_ROOT / req.source_file).read_bytes()
+        cls = modal.Cls.from_name(APP_NAME, CLASS_NAME)
+        try:
+            result = modal_call(cls().run, source, "video", api_params["text"], api_params["emo_text"])
+        except modal.exception.NotFoundError as exc:
+            raise PipelineError(
+                f"Modal app '{APP_NAME}' is not deployed: "
+                "python3 -m modal deploy generation/modal_indextts2.py"
+            ) from exc
+        self.last_response = {"emotion_vector": result["emotion_vector"]}
+        return audio_from_wav_bytes(result["wav"]), {}
+
+
 BACKENDS: dict[str, type[Backend]] = {
     b.model_id: b for b in (
-        ElevenLabsV3, ElevenLabsV4, OpenAIMiniTTS, GeminiTTSViaGateway, StepAudioEditXOnModal
+        ElevenLabsV3, ElevenLabsV4, OpenAIMiniTTS, GeminiTTSViaGateway, StepAudioEditXOnModal,
+        IndexTTS2OnModal,
     )
 }
 # Hume Octave was in Tier 1 but was dropped: no credits.
 TIER1 = ["eleven_v3", "gpt-4o-mini-tts"]
 TIER2 = ["eleven_v4", "gemini-tts"]  # spec: add once Tier 1 runs clean; run with --models ...
-TIER3 = ["step-audio-editx"]  # spec: one open-source stretch model, on Modal
+TIER3 = ["step-audio-editx", "indextts2"]  # open-source models, on Modal
 
 
 # --------------------------------------------------------------------------------------
@@ -888,6 +991,7 @@ def generate_round(
         "output": rel(wav_path),
         "duration_sec": round(result.audio.duration_sec, 3) if result.audio else None,
         "target_duration_sec": target_duration_sec,
+        **({"response": result.response} if result.response else {}),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     return str(wav_path), entry, result.state

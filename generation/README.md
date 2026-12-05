@@ -12,14 +12,16 @@ python generation/generate.py --force              # redo clips that are already
 python generation/generate.py --models eleven_v4    # Tier 2: Eleven v4
 python generation/generate.py --models eleven_v3 gpt-4o-mini-tts gemini-tts   # add Tier 2 Gemini
 python generation/generate.py --models step-audio-editx                      # Tier 3, on Modal
+python generation/generate.py --models indextts2                             # Tier 3, on Modal
 ```
 
 (Use `python3` if your machine has no `python` command.)
 
 API keys come from the environment or a repo-root `.env` (gitignored):
 `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, and `AI_GATEWAY_API_KEY` (Vercel AI Gateway) for `gemini-tts`.
-`step-audio-editx` uses your Modal login instead (`pip3 install modal`, `python3 -m modal setup`)
-and needs the app deployed once: `python3 -m modal deploy generation/modal_step_audio.py`.
+`step-audio-editx` and `indextts2` use your Modal login instead (`pip3 install modal`,
+`python3 -m modal setup`) and need their app deployed once:
+`python3 -m modal deploy generation/modal_step_audio.py` / `generation/modal_indextts2.py`.
 Optional overrides: `ELEVENLABS_VOICE_ID`, `OPENAI_TTS_VOICE`, `GEMINI_TTS_VOICE`
 (default `Kore`), `GEMINI_TTS_MODEL` (default `google/gemini-3.8-flash-tts`).
 One voice per model is used for every clip and round.
@@ -43,13 +45,14 @@ outputs/<model_id>/<clip_id>/generation_log.json
 
 model_ids: `eleven_v3`, `gpt-4o-mini-tts` (Tier 1; Hume Octave dropped: no credits),
 `eleven_v4` (Tier 2, same key and controls as v3), `gemini-tts` (Tier 2, through Vercel
-AI Gateway) and `step-audio-editx` (Tier 3, on Modal). Person C's scorer reads this
+AI Gateway), and `step-audio-editx` and `indextts2` (Tier 3, on Modal). Person C's scorer reads this
 pattern. WAVs are 16-bit mono; the sample rate is whatever the vendor returns (24 kHz for
 ElevenLabs and OpenAI).
 
 `generation_log.json` has one entry per round with the spec's keys (`round`, `instruction`,
 `prior_instructions`, `api_params`) plus `model_id`, `line`, `prior_audio` (whether and how
-the previous take was sent), `output`, `duration_sec` and `target_duration_sec`.
+the previous take was sent), `output`, `duration_sec` and `target_duration_sec`, plus `response` when the model
+reports something back (IndexTTS2's emotion scores).
 
 ## How each model gets the note history
 
@@ -60,6 +63,7 @@ the previous take was sent), `output`, `duration_sec` and `target_duration_sec`.
 | `gpt-4o-mini-tts` | All notes so far plus the target duration, in `instructions` | No, the API takes no reference audio |
 | `gemini-tts` | Same text as `gpt-4o-mini-tts`, in the gateway's `instructions` field | No, the gateway speech endpoint takes no reference audio |
 | `step-audio-editx` | Only what the newest note adds, as fixed edit labels (see below) | Yes: it edits the previous take; round 1 edits the actor's original audio |
+| `indextts2` | All notes so far as `emo_text`, which the model turns into 8 emotion scores | No; every round is voiced from the actor's original audio (voice reference) |
 
 `gemini-tts` calls Gemini through Vercel AI Gateway's speech endpoint, not Google directly.
 The gateway reports options it didn't apply as `warnings` instead of failing, so any
@@ -78,6 +82,17 @@ louder → style `loudly`, quieter → style `whisper`, lower pitch → style `d
 pitch → emotion `surprised` (weak), and a pause re-voices the line with `...` after the
 word in the same voice (`clone`), which may not preserve earlier edits. Say this in the
 writeup alongside the ElevenLabs translation caveat.
+
+`indextts2` runs IndexTTS2 (bilibili, pinned code commit and weights revision) on a Modal GPU
+via `modal_indextts2.py`. It is zero-shot TTS: every round speaks the line in the voice of the
+actor's original audio (from the clip's `source_file`), so it is the only model that sounds
+like the actor on screen. Its one free-text channel is `emo_text`, which a bundled Qwen model
+turns into 8 emotion scores (happy, angry, sad, afraid, disgusted, melancholic, surprised,
+calm), scaled by `emo_alpha` 0.6 (the repo's recommendation for text-driven emotion). All
+notes so far are sent as-is; the scores they produced are logged in each round's `response`.
+There is no pitch, volume, pause or duration control (the paper's duration control isn't in
+the v2 release), so those notes count only if the emotion scores happen to carry them. Say
+this in the writeup. Generation is seeded (`seed` 0) so reruns are repeatable.
 
 ElevenLabs has no free-text instruction field, so its notes are translated by the lexicons
 in `generate.py`, applied in order:
