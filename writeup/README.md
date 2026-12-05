@@ -49,22 +49,22 @@ A director gives an actor a note between takes: "same line, but angrier." The ac
 
 ## 5. Results
 
-**Status (2026-12-05 17:02 EST):** `eleven_v3` partial (3/54); `eleven_v4` partial (3/54); `step-audio-editx` not started; `indextts2` partial (44/54).
+**Status (2026-12-05 17:07 EST):** `eleven_v3` partial (40/54); `eleven_v4` partial (3/54); `step-audio-editx` not started; `indextts2` complete (54/54).
 
 Two-path run on `data/tasks.json` (9 CREMA-D clips × literal/director paths × 3 rounds = 54 takes per model). Every take is scored against the clip's original audio (retention) and the original video (Lock), so round 1 is scored too, unlike the single-path table it replaces. Means are over all scored rounds; per-round numbers are in `grading/summary.csv`.
 
 | Model | Path | Takes scored | Retention | Directability | LSE-C | same_words | Fits duration |
 |---|---|---|---|---|---|---|---|
-| `eleven_v3` (partial) | literal | 3/27 | 0.584 | 0.439 | 2.06 | 1.00 | 0.00 |
-| `eleven_v3` (partial) | director | 0/27 | — | — | — | — | — |
-| `eleven_v3` (partial) | all | 3/54 | 0.584 | 0.439 | 2.06 | 1.00 | 0.00 |
+| `eleven_v3` (partial) | literal | 21/27 | 0.633 | 0.557 | 2.92 | 1.00 | 0.52 |
+| `eleven_v3` (partial) | director | 19/27 | 0.598 | 0.557 | 3.05 | 1.00 | 0.42 |
+| `eleven_v3` (partial) | all | 40/54 | 0.616 | 0.557 | 2.98 | 1.00 | 0.47 |
 | `eleven_v4` (partial) | literal | 3/27 | 0.562 | 0.396 | 1.79 | 1.00 | 0.00 |
 | `eleven_v4` (partial) | director | 0/27 | — | — | — | — | — |
 | `eleven_v4` (partial) | all | 3/54 | 0.562 | 0.396 | 1.79 | 1.00 | 0.00 |
 | `step-audio-editx` | — | 0/54 | not scored | not scored | — | — | — |
-| `indextts2` (partial) | literal | 23/27 | 0.658 | 0.696 | 4.85 | 0.99 | 0.65 |
-| `indextts2` (partial) | director | 21/27 | 0.678 | 0.680 | 4.35 | 1.00 | 0.62 |
-| `indextts2` (partial) | all | 44/54 | 0.667 | 0.688 | 4.61 | 1.00 | 0.64 |
+| `indextts2` | literal | 27/27 | 0.665 | 0.719 | 5.09 | 1.00 | 0.70 |
+| `indextts2` | director | 27/27 | 0.683 | 0.714 | 4.71 | 1.00 | 0.67 |
+| `indextts2` | all | 54/54 | 0.674 | 0.717 | 4.90 | 1.00 | 0.69 |
 
 Rows marked (partial) cover only the takes scored so far and will change; models with no scored rows have no numbers.
 
