@@ -90,3 +90,35 @@ What this showed:
   "We'll" (WER 0.143). Contractions are not expanded, so a take saying "We will" would cost WER.
 - 0.25 s duration tolerance: natural human re-readings of the same line miss it 55% of the time.
 - Trait checks are not meaningful here (all three rounds are the same audio).
+
+## First real run: `eleven_v3` (60 takes, `results.csv` / `summary.csv`)
+Ran clean with no scorer or threshold change: exit 0, 60 rows, one face track per clip, no
+silent or missing takes. Only one model folder existed, so there is no cross-model comparison yet.
+
+| round | retention | LSE-D | LSE-C | duration_match | same_words | fits (<= 0.25 s) |
+|---|---|---|---|---|---|---|
+| 1 | 1.00 (baseline) | 12.13 | 3.31 | 0.76 s | 0.993 | 5% |
+| 2 | 0.650 | 12.50 | 3.08 | 0.57 s | 0.993 | 20% |
+| 3 | 0.686 | 12.96 | 2.63 | 0.38 s | 0.986 | 45% |
+| all | 0.668 | 12.53 | 3.01 | 0.57 s | 0.990 | 23% |
+
+Read against the reference table above:
+- **Lock:** LSE-D 12.5 is at the silence floor (12.8) and LSE-C 3.0 matches an unsynced human dub
+  (2.9); `av_offset` is scattered over +-15 frames. The takes are speech that is not lip-synced,
+  as expected for TTS that never sees the video. LSE-D gets slightly worse each round.
+- **Duration:** 46 of 60 takes are shorter than the clip (round 1 mean 2.02 s vs 2.75 s). This is
+  the model: ElevenLabs is not sent a target duration (see `generation/README.md`).
+- **Words:** 57 of 60 exact. cremad_11 r1/r2 heard as "will stop..." and cremad_14 r3 as "I am on
+  my way..."; Whisper `small.en` hears the same, so these look like real contraction changes in
+  the audio, not ASR errors. No bracketed tag was spoken aloud.
+- **New traits (signed change vs previous round, pass at +5%):** `higher_pitch` 8/8 (median +23% F0),
+  `quieter` 5/6 (+17%), `lower_pitch` 3/6 (+7%), `louder` 1/6 (median RMS -11%; spectral centroid
+  and F0 do not rise either). The `louder` misses are far from the threshold, so they are a real
+  model miss (or level normalisation), not a tuning artefact.
+- **Retained traits (pass if no more than 10% regression):** `lower_pitch` 10/11, `louder` 11/14,
+  `higher_pitch` 6/8, `quieter` 5/8.
+- **ECAPA:** rounds of the same clip score 0.60 (0.37-0.80). On the real clips the same actor in a
+  different emotion scores 0.39 and different actors 0.06, so 0.60 means "same voice"; used raw
+  as a sub-score it pulls retention_score down even when the voice is consistent.
+- Round 1's own instruction is never measured (no earlier take to compare with).
+- `pause_after_<word>` is deferred on 39 rows.
