@@ -71,7 +71,8 @@ full run, to check the directions are followed and not read aloud.
 `modal_step_audio.py`. It is an audio *editor*, not TTS: round 1 edits the actor's original
 audio (extracted from the clip's `source_file`), each later round edits the previous take,
 and a round applies only what its note adds ("keep …" needs no edit, so retention is
-entirely the model's doing). It only accepts fixed labels and has no pitch, volume or pause
+entirely the model's doing; a keep-only round passes the take through unedited, and a note
+whose new traits have no label fails that clip only). It only accepts fixed labels and has no pitch, volume or pause
 control, so notes map to the closest label (`STEP_AUDIO_TAG_LABELS` in `generate.py`):
 louder → style `loudly`, quieter → style `whisper`, lower pitch → style `deeply`, higher
 pitch → emotion `surprised` (weak), and a pause re-voices the line with `...` after the

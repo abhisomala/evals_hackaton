@@ -39,6 +39,8 @@ from typing import Any
 import httpx
 
 GEN_DIR = Path(__file__).resolve().parent
+if str(GEN_DIR) not in sys.path:  # sibling modules (step_audio_config) also under `python -m`
+    sys.path.insert(0, str(GEN_DIR))
 REPO_ROOT = GEN_DIR.parent
 DEFAULT_TASKS = REPO_ROOT / "data" / "tasks.json"
 DEFAULT_OUTPUT = GEN_DIR / "outputs"
@@ -658,7 +660,13 @@ STEP_AUDIO_TAG_LABELS: dict[str, tuple[str, str]] = {
     "hesitant": ("style", "shy"),
     "sarcastic": ("style", "arrogant"),
 }
-STEP_AUDIO_SPEED_LABELS = {0.85: "slower", 1.15: "faster"}
+# Speed label for each (previous pace, new pace) change. A full swing (slower -> faster) is two
+# steps, and going back to normal pace is one step the other way.
+STEP_AUDIO_SPEED_LABELS: dict[tuple[float, float], str] = {
+    (1.0, 0.85): "slower", (1.0, 1.15): "faster",
+    (0.85, 1.0): "faster", (1.15, 1.0): "slower",
+    (0.85, 1.15): "more faster", (1.15, 0.85): "more slower",
+}
 
 
 def step_audio_round_plan(script: str, prior: list[str], note: str) -> dict[str, Any]:
@@ -675,7 +683,9 @@ def step_audio_round_plan(script: str, prior: list[str], note: str) -> dict[str,
     unexpressed: list[str] = []
     if [w.lower() for w in after.pauses] != [w.lower() for w in before.pauses]:
         ops.append({"edit_type": "clone", "target_text": insert_pauses(script, after.pauses)})
-    seen: set[tuple[str, str]] = set()
+    # A label an earlier round already applied is in the previous take; don't apply it twice
+    # (e.g. "quietly" then "whispers" both map to the whisper style).
+    seen = {STEP_AUDIO_TAG_LABELS[t] for t in before.tags if t in STEP_AUDIO_TAG_LABELS}
     for tag in after.tags:
         if tag in before.tags:
             continue
@@ -686,10 +696,12 @@ def step_audio_round_plan(script: str, prior: list[str], note: str) -> dict[str,
             seen.add(label)
             ops.append({"edit_type": label[0], "edit_info": label[1]})
     if after.speed != before.speed:
-        if after.speed in STEP_AUDIO_SPEED_LABELS:
-            ops.append({"edit_type": "speed", "edit_info": STEP_AUDIO_SPEED_LABELS[after.speed]})
+        pace = (before.speed or 1.0, after.speed or 1.0)  # None = normal pace
+        speed_label = STEP_AUDIO_SPEED_LABELS.get(pace)
+        if speed_label:
+            ops.append({"edit_type": "speed", "edit_info": speed_label})
         else:
-            unexpressed.append("pace reset to normal")
+            unexpressed.append(f"pace {pace[0]} -> {pace[1]} has no Step-Audio-EditX label")
     unexpressed += [f"removed [{t}]" for t in before.tags if t not in after.tags]
     return {
         "prompt_text": insert_pauses(script, before.pauses),  # transcript of the input take
@@ -714,6 +726,19 @@ class StepAudioEditXOnModal(Backend):
             import modal  # noqa: F401
         except ImportError:
             return f"{self.model_id}: the `modal` package is not installed (pip3 install modal)"
+        from step_audio_config import APP_NAME, CLASS_NAME
+
+        # Looks the deployed class up on Modal: catches a missing login or an undeployed app
+        # before any other model's paid calls, instead of failing every clip later.
+        try:
+            modal.Cls.from_name(APP_NAME, CLASS_NAME).hydrate()
+        except modal.exception.NotFoundError:
+            return (f"{self.model_id}: Modal app '{APP_NAME}' is not deployed "
+                    "(python3 -m modal deploy generation/modal_step_audio.py)")
+        except modal.exception.AuthError:
+            return f"{self.model_id}: not logged in to Modal (python3 -m modal setup)"
+        except Exception as exc:  # network etc.
+            return f"{self.model_id}: could not reach Modal: {type(exc).__name__}: {exc}"
         return None
 
     def preflight(self, tasks: list[dict]) -> list[str]:
@@ -729,17 +754,13 @@ class StepAudioEditXOnModal(Backend):
                     plan = step_audio_round_plan(task.get("script") or "", prior, rnd["instruction"])
                 except PipelineError:
                     break  # already reported by the lexicon preflight
-                if not plan["ops"]:
-                    problems.append(
-                        f"{self.model_id}: {task['clip_id']} round {rnd['round']}: note adds nothing "
-                        f"Step-Audio-EditX can express ({plan['unexpressed'] or 'no new trait'}): "
-                        f"{rnd['instruction']!r}"
-                    )
+                # A round with no ops is fine ("keep the pitch": the take passes through unedited).
+                # One whose new traits all have no label fails only that clip, in call().
                 prior.append(rnd["instruction"])
         return problems
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-        from modal_step_audio import APP_NAME, CLASS_NAME, GPU, REPO_COMMIT  # local, no heavy deps
+        from step_audio_config import APP_NAME, CLASS_NAME, GPU, REPO_COMMIT  # no `modal` needed
 
         plan = step_audio_round_plan(req.line, req.prior_instructions, req.instruction)
         first = req.round_num == 1
@@ -767,8 +788,13 @@ class StepAudioEditXOnModal(Backend):
     def call(self, req: RoundRequest, api_params: dict[str, Any]) -> tuple[Audio, dict[str, Any]]:
         import modal
 
-        from modal_step_audio import APP_NAME, CLASS_NAME
+        from step_audio_config import APP_NAME, CLASS_NAME
 
+        if not api_params["ops"] and api_params["unexpressed"]:
+            raise PipelineError(
+                f"round {req.round_num}: nothing in the note can be expressed as a Step-Audio-EditX "
+                f"edit ({'; '.join(api_params['unexpressed'])}): {req.instruction!r}"
+            )
         if req.round_num == 1:
             source, kind = (REPO_ROOT / req.source_file).read_bytes(), "video"
         else:

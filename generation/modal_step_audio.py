@@ -21,12 +21,8 @@ import os
 
 import modal
 
-APP_NAME = "step-audio-editx"
-CLASS_NAME = "StepAudioEditX"
+from step_audio_config import APP_NAME, CLASS_NAME, GPU, REPO_COMMIT, REPO_URL  # noqa: F401
 
-# Pinned so the benchmark always runs the same code. Bump deliberately.
-REPO_URL = "https://github.com/stepfun-ai/Step-Audio-EditX"
-REPO_COMMIT = "a652e87052c109e26f616d60971376ff47a829d4"  # main on 2026-04-09
 REPO_DIR = "/opt/step-audio-editx"
 
 WEIGHTS_DIR = "/weights"
@@ -35,8 +31,6 @@ TOKENIZER_REPO = "stepfun-ai/Step-Audio-Tokenizer"
 MODEL_PATH = f"{WEIGHTS_DIR}/Step-Audio-EditX"
 TOKENIZER_PATH = f"{WEIGHTS_DIR}/Step-Audio-Tokenizer"
 
-# README: 12 GB is the minimum, 16 GB "safer"; StepFun tested on an L40S (48 GB).
-GPU = os.environ.get("STEP_AUDIO_GPU", "L40S")
 SAMPLE_RATE = 24000  # Step-Audio-EditX always returns 24 kHz
 
 # Mirrors the repo's Dockerfile (Python 3.12, `uv sync` from its lockfile), but installs into
@@ -59,6 +53,8 @@ image = (
         "HF_HUB_ENABLE_HF_TRANSFER": "0",
         "TZ": "UTC",
     })
+    # Last: the shared settings module is mounted at run time (no image rebuild when it changes).
+    .add_local_python_source("step_audio_config")
 )
 
 app = modal.App(APP_NAME)
@@ -99,12 +95,18 @@ class StepAudioEditX:
 
     @staticmethod
     def _ensure_weights() -> None:
-        if os.path.isdir(MODEL_PATH) and os.path.isdir(TOKENIZER_PATH):
+        # The sentinel is written only after both downloads finish, so a container killed
+        # mid-download leaves no sentinel and the next one resumes the download
+        # (snapshot_download skips files already complete) instead of loading partial weights.
+        done = os.path.join(WEIGHTS_DIR, ".download_complete")
+        if os.path.exists(done):
             return
         from huggingface_hub import snapshot_download
 
         snapshot_download(MODEL_REPO, local_dir=MODEL_PATH)
         snapshot_download(TOKENIZER_REPO, local_dir=TOKENIZER_PATH)
+        with open(done, "w") as f:
+            f.write(f"{MODEL_REPO}\n{TOKENIZER_REPO}\n")
         weights.commit()
 
     @modal.method()
