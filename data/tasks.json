@@ -2,56 +2,1244 @@
   "schema_version": "1.0",
   "tasks": [
     {
-      "clip_id": "ravdess_01",
-      "source_file": "data/clips/ravdess_01.mp4",
-      "source_dataset": "RAVDESS",
-      "original_duration_sec": 3.2,
-      "rounds": [
-        {
-          "round": 1,
-          "instruction": "Say the line angrier, same pace.",
-          "expected_retained_traits": ["anger"],
-          "expected_new_traits": ["anger"]
-        },
-        {
-          "round": 2,
-          "instruction": "Now also quieter, but keep the anger.",
-          "expected_retained_traits": ["anger"],
-          "expected_new_traits": ["quiet", "lower_energy"]
-        },
-        {
-          "round": 3,
-          "instruction": "Slow down slightly, keep both the anger and the quietness.",
-          "expected_retained_traits": ["anger", "quiet", "lower_energy"],
-          "expected_new_traits": ["slower_pace"]
-        }
-      ]
-    },
-    {
       "clip_id": "cremad_01",
       "source_file": "data/clips/cremad_01.mp4",
       "source_dataset": "CREMA-D",
-      "original_duration_sec": 2.8,
+      "original_duration_sec": 3.32,
       "rounds": [
         {
           "round": 1,
-          "instruction": "More hesitant, like you're unsure.",
-          "expected_retained_traits": ["hesitant"],
-          "expected_new_traits": ["hesitant"]
+          "instruction": "Pitch it a bit lower. Same volume and pace.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit lower. Same volume and pace."
         },
         {
           "round": 2,
-          "instruction": "Keep the hesitation but add a bit more warmth.",
-          "expected_retained_traits": ["hesitant"],
-          "expected_new_traits": ["warmth"]
+          "instruction": "Project more, like they're across the room. Keep the lower pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Project more, like they're across the room."
         },
         {
           "round": 3,
-          "instruction": "Pick up the pace slightly, keep the hesitation and warmth.",
-          "expected_retained_traits": ["hesitant", "warmth"],
-          "expected_new_traits": ["faster_pace"]
+          "instruction": "Add a short pause after 'way'. Still finish on time. Keep the lower pitch and the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "pause_after_way"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "way",
+          "note_only": "Add a short pause after 'way'. Still finish on time."
         }
-      ]
+      ],
+      "script": "I'm on my way to the meeting",
+      "original_file": "1052_IOM_SAD_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "sad",
+      "priority": 1
+    },
+    {
+      "clip_id": "cremad_02",
+      "source_file": "data/clips/cremad_02.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 3.27,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Hold for a moment after 'think' before the rest of the line.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "think",
+          "note_only": "Hold for a moment after 'think' before the rest of the line."
+        },
+        {
+          "round": 2,
+          "instruction": "Pitch it a bit higher. Same volume and pace. Keep the pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit higher. Same volume and pace."
+        },
+        {
+          "round": 3,
+          "instruction": "Say it like someone's sleeping in the next room. Keep the pause after 'think' and the higher pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_think",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Say it like someone's sleeping in the next room."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1052_ITH_SAD_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "sad",
+      "priority": 2
+    },
+    {
+      "clip_id": "cremad_03",
+      "source_file": "data/clips/cremad_03.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 3.24,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Quieter, please. Same pace and tone.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Quieter, please. Same pace and tone."
+        },
+        {
+          "round": 2,
+          "instruction": "Hold for a moment after 'stop' before the rest of the line. Keep it quiet.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "stop",
+          "note_only": "Hold for a moment after 'stop' before the rest of the line."
+        },
+        {
+          "round": 3,
+          "instruction": "Drop the pitch, deeper and more grounded. Keep it quiet and the pause after 'stop'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter",
+            "pause_after_stop"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Drop the pitch, deeper and more grounded."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1052_WSI_SAD_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "sad",
+      "priority": 3
+    },
+    {
+      "clip_id": "cremad_04",
+      "source_file": "data/clips/cremad_04.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 3.11,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Add a short pause after 'think'. Still finish on time.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "think",
+          "note_only": "Add a short pause after 'think'. Still finish on time."
+        },
+        {
+          "round": 2,
+          "instruction": "Louder, please. Same pace and tone. Keep the pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Louder, please. Same pace and tone."
+        },
+        {
+          "round": 3,
+          "instruction": "Lift the pitch slightly, as if you're a little surprised. Keep the pause after 'think' and the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_think",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Lift the pitch slightly, as if you're a little surprised."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1052_ITH_NEU_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "neutral",
+      "priority": 4
+    },
+    {
+      "clip_id": "cremad_05",
+      "source_file": "data/clips/cremad_05.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.85,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Pitch it a bit higher. Same volume and pace.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit higher. Same volume and pace."
+        },
+        {
+          "round": 2,
+          "instruction": "Louder, please. Same pace and tone. Keep the higher pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Louder, please. Same pace and tone."
+        },
+        {
+          "round": 3,
+          "instruction": "Add a short pause after 'think'. Still finish on time. Keep the higher pitch and the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "higher_pitch",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "think",
+          "note_only": "Add a short pause after 'think'. Still finish on time."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1015_ITH_ANG_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "angry",
+      "priority": 5
+    },
+    {
+      "clip_id": "cremad_06",
+      "source_file": "data/clips/cremad_06.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.85,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Say it like someone's sleeping in the next room.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Say it like someone's sleeping in the next room."
+        },
+        {
+          "round": 2,
+          "instruction": "Add a short pause after 'way'. Still finish on time. Keep it quiet.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter"
+          ],
+          "expected_new_traits": [
+            "pause_after_way"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "way",
+          "note_only": "Add a short pause after 'way'. Still finish on time."
+        },
+        {
+          "round": 3,
+          "instruction": "Lift the pitch slightly, as if you're a little surprised. Keep it quiet and the pause after 'way'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter",
+            "pause_after_way"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Lift the pitch slightly, as if you're a little surprised."
+        }
+      ],
+      "script": "I'm on my way to the meeting",
+      "original_file": "1052_IOM_NEU_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "neutral",
+      "priority": 6
+    },
+    {
+      "clip_id": "cremad_07",
+      "source_file": "data/clips/cremad_07.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.77,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Add a short pause after 'stop'. Still finish on time.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "stop",
+          "note_only": "Add a short pause after 'stop'. Still finish on time."
+        },
+        {
+          "round": 2,
+          "instruction": "Louder, please. Same pace and tone. Keep the pause after 'stop'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Louder, please. Same pace and tone."
+        },
+        {
+          "round": 3,
+          "instruction": "Lift the pitch slightly, as if you're a little surprised. Keep the pause after 'stop' and the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Lift the pitch slightly, as if you're a little surprised."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1001_WSI_ANG_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "angry",
+      "priority": 7
+    },
+    {
+      "clip_id": "cremad_08",
+      "source_file": "data/clips/cremad_08.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.77,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Hold for a moment after 'stop' before the rest of the line.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "stop",
+          "note_only": "Hold for a moment after 'stop' before the rest of the line."
+        },
+        {
+          "round": 2,
+          "instruction": "Pitch it a bit higher. Same volume and pace. Keep the pause after 'stop'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit higher. Same volume and pace."
+        },
+        {
+          "round": 3,
+          "instruction": "Say it like someone's sleeping in the next room. Keep the pause after 'stop' and the higher pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Say it like someone's sleeping in the next room."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1001_WSI_NEU_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "neutral",
+      "priority": 8
+    },
+    {
+      "clip_id": "cremad_09",
+      "source_file": "data/clips/cremad_09.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.77,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Lift the pitch slightly, as if you're a little surprised.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Lift the pitch slightly, as if you're a little surprised."
+        },
+        {
+          "round": 2,
+          "instruction": "Hold for a moment after 'think' before the rest of the line. Keep the higher pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "think",
+          "note_only": "Hold for a moment after 'think' before the rest of the line."
+        },
+        {
+          "round": 3,
+          "instruction": "Say it like someone's sleeping in the next room. Keep the higher pitch and the pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "higher_pitch",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Say it like someone's sleeping in the next room."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1015_ITH_NEU_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "neutral",
+      "priority": 9
+    },
+    {
+      "clip_id": "cremad_10",
+      "source_file": "data/clips/cremad_10.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.77,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Add a short pause after 'stop'. Still finish on time.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "stop",
+          "note_only": "Add a short pause after 'stop'. Still finish on time."
+        },
+        {
+          "round": 2,
+          "instruction": "Project more, like they're across the room. Keep the pause after 'stop'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Project more, like they're across the room."
+        },
+        {
+          "round": 3,
+          "instruction": "Pitch it a bit lower. Same volume and pace. Keep the pause after 'stop' and the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit lower. Same volume and pace."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1015_WSI_ANG_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "angry",
+      "priority": 10
+    },
+    {
+      "clip_id": "cremad_11",
+      "source_file": "data/clips/cremad_11.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.77,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Hold for a moment after 'stop' before the rest of the line.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "stop",
+          "note_only": "Hold for a moment after 'stop' before the rest of the line."
+        },
+        {
+          "round": 2,
+          "instruction": "Drop the pitch, deeper and more grounded. Keep the pause after 'stop'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Drop the pitch, deeper and more grounded."
+        },
+        {
+          "round": 3,
+          "instruction": "Quieter, please. Same pace and tone. Keep the pause after 'stop' and the lower pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "pause_after_stop",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Quieter, please. Same pace and tone."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1015_WSI_NEU_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "neutral",
+      "priority": 11
+    },
+    {
+      "clip_id": "cremad_12",
+      "source_file": "data/clips/cremad_12.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.72,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Drop the pitch, deeper and more grounded.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Drop the pitch, deeper and more grounded."
+        },
+        {
+          "round": 2,
+          "instruction": "Hold for a moment after 'think' before the rest of the line. Keep the lower pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "think",
+          "note_only": "Hold for a moment after 'think' before the rest of the line."
+        },
+        {
+          "round": 3,
+          "instruction": "Quieter, please. Same pace and tone. Keep the lower pitch and the pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Quieter, please. Same pace and tone."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1052_ITH_ANG_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "angry",
+      "priority": 12
+    },
+    {
+      "clip_id": "cremad_13",
+      "source_file": "data/clips/cremad_13.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.64,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Pitch it a bit lower. Same volume and pace.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit lower. Same volume and pace."
+        },
+        {
+          "round": 2,
+          "instruction": "Project more, like they're across the room. Keep the lower pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Project more, like they're across the room."
+        },
+        {
+          "round": 3,
+          "instruction": "Add a short pause after 'think'. Still finish on time. Keep the lower pitch and the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "think",
+          "note_only": "Add a short pause after 'think'. Still finish on time."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1001_ITH_NEU_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "neutral",
+      "priority": 13
+    },
+    {
+      "clip_id": "cremad_14",
+      "source_file": "data/clips/cremad_14.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.64,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Quieter, please. Same pace and tone.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Quieter, please. Same pace and tone."
+        },
+        {
+          "round": 2,
+          "instruction": "Hold for a moment after 'way' before the rest of the line. Keep it quiet.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter"
+          ],
+          "expected_new_traits": [
+            "pause_after_way"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "way",
+          "note_only": "Hold for a moment after 'way' before the rest of the line."
+        },
+        {
+          "round": 3,
+          "instruction": "Drop the pitch, deeper and more grounded. Keep it quiet and the pause after 'way'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter",
+            "pause_after_way"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Drop the pitch, deeper and more grounded."
+        }
+      ],
+      "script": "I'm on my way to the meeting",
+      "original_file": "1015_IOM_ANG_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "angry",
+      "priority": 14
+    },
+    {
+      "clip_id": "cremad_15",
+      "source_file": "data/clips/cremad_15.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.51,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Louder, please. Same pace and tone.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Louder, please. Same pace and tone."
+        },
+        {
+          "round": 2,
+          "instruction": "Pitch it a bit higher. Same volume and pace. Keep the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit higher. Same volume and pace."
+        },
+        {
+          "round": 3,
+          "instruction": "Add a short pause after 'way'. Still finish on time. Keep the extra volume and the higher pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_way"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "way",
+          "note_only": "Add a short pause after 'way'. Still finish on time."
+        }
+      ],
+      "script": "I'm on my way to the meeting",
+      "original_file": "1001_IOM_NEU_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "neutral",
+      "priority": 15
+    },
+    {
+      "clip_id": "cremad_16",
+      "source_file": "data/clips/cremad_16.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.48,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Louder, please. Same pace and tone.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Louder, please. Same pace and tone."
+        },
+        {
+          "round": 2,
+          "instruction": "Pitch it a bit higher. Same volume and pace. Keep the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit higher. Same volume and pace."
+        },
+        {
+          "round": 3,
+          "instruction": "Hold for a moment after 'stop' before the rest of the line. Keep the extra volume and the higher pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder",
+            "higher_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "stop",
+          "note_only": "Hold for a moment after 'stop' before the rest of the line."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1015_WSI_SAD_XX.mp4",
+      "actor": "1015",
+      "actor_info": "male, 32",
+      "start_emotion": "sad",
+      "priority": 16
+    },
+    {
+      "clip_id": "cremad_17",
+      "source_file": "data/clips/cremad_17.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.4,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Say it like someone's sleeping in the next room.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Say it like someone's sleeping in the next room."
+        },
+        {
+          "round": 2,
+          "instruction": "Hold for a moment after 'think' before the rest of the line. Keep it quiet.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "think",
+          "note_only": "Hold for a moment after 'think' before the rest of the line."
+        },
+        {
+          "round": 3,
+          "instruction": "Lift the pitch slightly, as if you're a little surprised. Keep it quiet and the pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "quieter",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "higher_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Lift the pitch slightly, as if you're a little surprised."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1001_ITH_ANG_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "angry",
+      "priority": 17
+    },
+    {
+      "clip_id": "cremad_18",
+      "source_file": "data/clips/cremad_18.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.4,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Drop the pitch, deeper and more grounded.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Drop the pitch, deeper and more grounded."
+        },
+        {
+          "round": 2,
+          "instruction": "Hold for a moment after 'think' before the rest of the line. Keep the lower pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_think"
+          ],
+          "attribute": "pause",
+          "note_style": "director",
+          "target_word": "think",
+          "note_only": "Hold for a moment after 'think' before the rest of the line."
+        },
+        {
+          "round": 3,
+          "instruction": "Quieter, please. Same pace and tone. Keep the lower pitch and the pause after 'think'.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "lower_pitch",
+            "pause_after_think"
+          ],
+          "expected_new_traits": [
+            "quieter"
+          ],
+          "attribute": "loudness",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Quieter, please. Same pace and tone."
+        }
+      ],
+      "script": "I think I have a doctor's appointment",
+      "original_file": "1001_ITH_SAD_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "sad",
+      "priority": 18
+    },
+    {
+      "clip_id": "cremad_19",
+      "source_file": "data/clips/cremad_19.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.4,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Project more, like they're across the room.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Project more, like they're across the room."
+        },
+        {
+          "round": 2,
+          "instruction": "Pitch it a bit lower. Same volume and pace. Keep the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit lower. Same volume and pace."
+        },
+        {
+          "round": 3,
+          "instruction": "Add a short pause after 'stop'. Still finish on time. Keep the extra volume and the lower pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "stop",
+          "note_only": "Add a short pause after 'stop'. Still finish on time."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1052_WSI_NEU_XX.mp4",
+      "actor": "1052",
+      "actor_info": "female, 33",
+      "start_emotion": "neutral",
+      "priority": 19
+    },
+    {
+      "clip_id": "cremad_20",
+      "source_file": "data/clips/cremad_20.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.38,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Project more, like they're across the room.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration"
+          ],
+          "expected_new_traits": [
+            "louder"
+          ],
+          "attribute": "loudness",
+          "note_style": "director",
+          "target_word": null,
+          "note_only": "Project more, like they're across the room."
+        },
+        {
+          "round": 2,
+          "instruction": "Pitch it a bit lower. Same volume and pace. Keep the extra volume.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder"
+          ],
+          "expected_new_traits": [
+            "lower_pitch"
+          ],
+          "attribute": "pitch",
+          "note_style": "literal",
+          "target_word": null,
+          "note_only": "Pitch it a bit lower. Same volume and pace."
+        },
+        {
+          "round": 3,
+          "instruction": "Add a short pause after 'stop'. Still finish on time. Keep the extra volume and the lower pitch.",
+          "expected_retained_traits": [
+            "same_words",
+            "fits_original_duration",
+            "louder",
+            "lower_pitch"
+          ],
+          "expected_new_traits": [
+            "pause_after_stop"
+          ],
+          "attribute": "pause",
+          "note_style": "literal",
+          "target_word": "stop",
+          "note_only": "Add a short pause after 'stop'. Still finish on time."
+        }
+      ],
+      "script": "We'll stop in a couple of minutes",
+      "original_file": "1001_WSI_SAD_XX.mp4",
+      "actor": "1001",
+      "actor_info": "male, 51",
+      "start_emotion": "sad",
+      "priority": 20
     }
   ]
 }
