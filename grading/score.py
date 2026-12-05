@@ -44,8 +44,24 @@ WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base.en")
 DEFAULT_CLIPS_DIR = os.path.join(REPO_ROOT, "data", "clips")
 RESULT_COLUMNS = [
     "model_id", "clip_id", "round", "retention_score",
-    "lipsync_lse_d", "lipsync_lse_c", "duration_match", "notes",
+    "lipsync_lse_d", "lipsync_lse_c", "duration_match", "directability_score", "notes",
 ]
+
+# directability_score = mean(retention_score, lock_norm), where
+# lock_norm = clip((lipsync_lse_c - FLOOR) / (CEIL - FLOOR), 0, 1).
+# FLOOR / CEIL are the mean LSE-C of digital silence / of each clip's own soundtrack on the
+# 20 real clips (grading/reference/summary.csv), so 0 = "no better than silence" and
+# 1 = "as locked as the original recording".
+LOCK_LSE_C_FLOOR = 0.8191
+LOCK_LSE_C_CEIL = 5.0359
+
+
+def lock_norm(lse_c):
+    return float(np.clip((lse_c - LOCK_LSE_C_FLOOR) / (LOCK_LSE_C_CEIL - LOCK_LSE_C_FLOOR), 0, 1))
+
+
+def directability(retention_score, lse_c):
+    return (retention_score + lock_norm(lse_c)) / 2.0
 
 # Trait tag -> list of (acoustic feature, expected direction). +1 = increases, -1 = decreases.
 TRAIT_FEATURES = {
@@ -74,7 +90,15 @@ FITS_DURATION_TOL_FRACTION = 0.15
 def fits_duration_tolerance(original_duration_sec):
     return max(FITS_DURATION_MIN_TOL_SEC, FITS_DURATION_TOL_FRACTION * float(original_duration_sec))
 # Word-level pause placement needs word timestamps; intentionally out of scope for now.
-DEFERRED_TRAIT = re.compile(r"pause_after_\w+")
+PAUSE_TRAIT = re.compile(r"pause_after_(\w+)")
+# pause_after_<word>: the longest silence between the start of <word> and the end of the next
+# word must exceed the clip's baseline (round 1 when it has no pause note, else 0) by this much.
+# Absolute seconds, not the 5% NEW_TRAIT_MIN_CHANGE: the baseline is ~0 s, so a relative change
+# is undefined. Unpaused readings measure <= 0.05 s (README), so 0.15 s is 3x the noise floor.
+PAUSE_MIN_INCREASE_SEC = 0.15
+PAUSE_SILENCE_DB = 30.0       # a frame is silent if its RMS is 30 dB below the take's 95th pct
+PAUSE_HOP = 160               # 10 ms at 16 kHz
+PAUSE_FRAME = 400             # 25 ms
 
 # Change thresholds vs the previous round (relative; absolute for ABSOLUTE_CHANGE_FEATURES).
 NEW_TRAIT_MIN_CHANGE = 0.05   # new trait must move its feature >= 5% in the expected direction
@@ -175,13 +199,44 @@ def _whisper():
 
 
 @lru_cache(maxsize=None)
-def transcribe(wav_path):
-    """Plain Whisper transcription. Digital silence / no speech -> "" (Whisper hallucinates on it)."""
+def _transcription(wav_path):
+    """(text, [(word, start_sec, end_sec), ...]) from one Whisper pass with word timestamps.
+    Digital silence / no speech -> ("", []) (Whisper hallucinates on it)."""
     if math.isnan(acoustic_features(wav_path)["rms_mean"]):
-        return ""
+        return "", ()
     out = _whisper().transcribe(wav_path, language="en", fp16=False, temperature=0.0,
-                                condition_on_previous_text=False)
-    return out["text"].strip()
+                                condition_on_previous_text=False, word_timestamps=True)
+    words = tuple((w["word"], float(w["start"]), float(w["end"]))
+                  for seg in out["segments"] for w in seg.get("words", []))
+    return out["text"].strip(), words
+
+
+def transcribe(wav_path):
+    return _transcription(wav_path)[0]
+
+
+def _bare(word):
+    return re.sub(r"[^a-z0-9]", "", word.lower())
+
+
+def pause_after(wav_path, word):
+    """Seconds of the longest silence between the start of `word` and the end of the word
+    after it. Whisper's word timestamps locate the two words but are contiguous (a pause is
+    absorbed into a neighbouring word), so the silence itself is measured on the frame RMS.
+    NaN if the take is silent, `word` was not heard, or it is the last word."""
+    words = _transcription(wav_path)[1]
+    idx = next((i for i, w in enumerate(words) if _bare(w[0]) == _bare(word)), None)
+    if idx is None or idx + 1 >= len(words):
+        return math.nan
+    rms = librosa.feature.rms(y=_load(wav_path), frame_length=PAUSE_FRAME, hop_length=PAUSE_HOP)[0]
+    silent = rms < np.percentile(rms, 95) * 10 ** (-PAUSE_SILENCE_DB / 20)
+    lo = int(words[idx][1] * SR / PAUSE_HOP)
+    hi = int(words[idx + 1][2] * SR / PAUSE_HOP)
+    best = run = 0
+    for is_silent in silent[lo:hi]:
+        run = run + 1 if is_silent else 0
+        best = max(best, run)
+    return best * PAUSE_HOP / SR
 
 
 _WER_TRANSFORM = jiwer.Compose([
@@ -228,7 +283,8 @@ def word_error_rate(reference, hypothesis):
 # ---------------------------------------------------------------- retention
 
 def score_retention(wav_path, round_num, expected_retained, expected_new, prior_wav_paths,
-                    script=None, duration_match=None, original_duration_sec=None):
+                    script=None, duration_match=None, original_duration_sec=None,
+                    pause_baseline_wav=None):
     """Returns a dict of sub-scores; `retention_score` is the collapsed 0-1 summary value.
 
     Round 1 is a baseline (nothing to retain yet): retention_score=1.0, flagged in notes.
@@ -243,9 +299,12 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
         contractions expanded on both sides.
       - duration_fit (if fits_original_duration is tagged): 1 if Lock's duration_match
         <= fits_duration_tolerance(original_duration_sec) else 0.
+      - pause_after_<word>: pause_after() must exceed the baseline by PAUSE_MIN_INCREASE_SEC.
+        Baseline = pause_after(pause_baseline_wav) (round 1 when it carries no pause note),
+        else 0. Counts as a new_trait check when the tag is new this round and as a
+        retained_acoustic check when it is retained.
       retention_score = mean of the available sub-scores. A silent take scores 0 on the
       acoustic and ECAPA sub-scores (they cannot be dropped as NaN, or silence would outrank speech).
-    pause_after_<word> tags are not scored (deferred) and are listed as such in notes.
     Raises GradingError if a round n>1 ends up with no computable sub-score (all NaN).
     same_words / duration_fit are computed in round 1 too, but only reported in notes there.
     """
@@ -262,8 +321,20 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
     }
 
     all_traits = list(expected_retained) + list(expected_new)
-    for trait in sorted({t for t in all_traits if DEFERRED_TRAIT.fullmatch(t)}):
-        result["notes"].append(f"{trait}: not scored, deferred")
+    pause_pass = {}  # trait -> True / False, only for pauses that could be measured
+    for trait in sorted({t for t in all_traits if PAUSE_TRAIT.fullmatch(t)}):
+        word = PAUSE_TRAIT.fullmatch(trait).group(1)
+        cur = pause_after(wav_path, word)
+        if math.isnan(cur):
+            result["notes"].append(f"{trait}: not scored ('{word}' not heard or last word)")
+            continue
+        base = pause_after(pause_baseline_wav, word) if pause_baseline_wav else math.nan
+        base_txt = "baseline 0 (no pause-free round 1)" if math.isnan(base) else f"baseline {base:.2f}s"
+        base = 0.0 if math.isnan(base) else base
+        pause_pass[trait] = (cur - base) >= PAUSE_MIN_INCREASE_SEC
+        result["notes"].append(
+            f"{trait}: {cur:.2f}s silence, {base_txt}, "
+            f"{'pass' if pause_pass[trait] else 'fail'} (needs +{PAUSE_MIN_INCREASE_SEC}s)")
     if SAME_WORDS_TRAIT in all_traits:
         if not script:
             raise GradingError(f"same_words is tagged but the task has no script: {wav_path}")
@@ -288,7 +359,7 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
 
     special = {SAME_WORDS_TRAIT, FITS_DURATION_TRAIT}
     unmapped = sorted({t for t in all_traits if t not in TRAIT_FEATURES and t not in special
-                       and not DEFERRED_TRAIT.fullmatch(t)})
+                       and not PAUSE_TRAIT.fullmatch(t)})
     if unmapped:
         result["notes"].append("unmapped traits: " + "|".join(unmapped))
         logger.warning("%s: traits with no acoustic mapping: %s", wav_path, unmapped)
@@ -313,14 +384,17 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
                 delta = _change(feat, feats[feat], prev[feat])
                 if not math.isnan(delta):
                     outcomes.append(passes(direction * delta))
+        outcomes += [pause_pass[t] for t in traits if t in pause_pass]
         return float(np.mean(outcomes)) if outcomes else math.nan
 
     retained_only = [t for t in expected_retained if t not in expected_new]
     if math.isnan(feats["rms_mean"]):
         # A silent take fails every acoustic/speaker check instead of dropping out of the mean.
-        if any(t in TRAIT_FEATURES for t in retained_only):
+        def scorable(t):
+            return t in TRAIT_FEATURES or PAUSE_TRAIT.fullmatch(t)
+        if any(scorable(t) for t in retained_only):
             result["retained_acoustic"] = 0.0
-        if any(t in TRAIT_FEATURES for t in expected_new):
+        if any(scorable(t) for t in expected_new):
             result["new_trait"] = 0.0
         result["embedding_similarity"] = 0.0
         result["notes"].append("silent take: acoustic and ecapa checks scored 0")
@@ -490,14 +564,15 @@ def video_path_for(clips_dir, task):
 
 SUMMARY_COLUMNS = [
     "model_id", "round", "n_rows", "retention_score", "lipsync_lse_d", "lipsync_lse_c",
-    "duration_match", "same_words", "fits_duration_rate",
+    "duration_match", "same_words", "fits_duration_rate", "directability_score",
 ]
 
 
 def write_summary(detail, summary_path):
     """Cross-model summary: for every model_id, one row per round plus an `all` (overall mean)
     row, models in alphabetical order. Retention `all` excludes round 1 (always the 1.0
-    baseline). same_words / fits_duration_rate include round 1."""
+    baseline), and so does directability_score `all`, which is built on it.
+    same_words / fits_duration_rate include round 1."""
     def mean(vals):
         vals = [v for v in vals if v is not None and not math.isnan(v)]
         return _fmt(float(np.mean(vals))) if vals else ""
@@ -509,7 +584,8 @@ def write_summary(detail, summary_path):
                   for n in sorted({d["round"] for d in rows})]
         groups.append(("all", rows))
         for label, grp in groups:
-            ret = [d["retention_score"] for d in grp if not (label == "all" and d["round"] == 1)]
+            scored = [d for d in grp if not (label == "all" and d["round"] == 1)]
+            ret = [d["retention_score"] for d in scored]
             out.append({
                 "model_id": model_id, "round": label, "n_rows": len(grp),
                 "retention_score": mean(ret),
@@ -518,6 +594,7 @@ def write_summary(detail, summary_path):
                 "duration_match": mean(d["duration_match"] for d in grp),
                 "same_words": mean(d["same_words"] for d in grp),
                 "fits_duration_rate": mean(d["duration_fit"] for d in grp),
+                "directability_score": mean(d["directability"] for d in scored),
             })
     with open(summary_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=SUMMARY_COLUMNS)
@@ -557,8 +634,9 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
     if missing:
         raise GradingError("missing expected inputs:\n  " + "\n  ".join(sorted(set(missing))))
     _check_syncnet_setup()
-    if any(SAME_WORDS_TRAIT in r["expected_retained_traits"] + r["expected_new_traits"]
-           for t in tasks for r in t["rounds"]):
+    if any(tag == SAME_WORDS_TRAIT or PAUSE_TRAIT.fullmatch(tag)
+           for t in tasks for r in t["rounds"]
+           for tag in r["expected_retained_traits"] + r["expected_new_traits"]):
         _whisper()  # fail before scoring if Whisper can't load
 
     rows, detail = [], []
@@ -568,6 +646,8 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
             video = video_path_for(clips_dir, task)
             rounds = sorted(task["rounds"], key=lambda r: r["round"])
             prior = []
+            first_tags = rounds[0]["expected_retained_traits"] + rounds[0]["expected_new_traits"]
+            first_has_pause = any(PAUSE_TRAIT.fullmatch(t) for t in first_tags)
             for rnd in rounds:
                 n = rnd["round"]
                 wav = wav_path_for(outputs_dir, model_id, clip_id, n)
@@ -577,8 +657,13 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                                       rnd["expected_new_traits"], list(prior),
                                       script=task_script(task),
                                       duration_match=lock["duration_match"],
-                                      original_duration_sec=task["original_duration_sec"])
-                notes = ret["notes"] + lock["notes"]
+                                      original_duration_sec=task["original_duration_sec"],
+                                      pause_baseline_wav=(
+                                          None if first_has_pause or n == rounds[0]["round"]
+                                          else wav_path_for(outputs_dir, model_id, clip_id,
+                                                            rounds[0]["round"])))
+                direct = directability(ret["retention_score"], lock["lse_c"])
+                notes = ret["notes"] + lock["notes"] + [f"lock_norm={lock_norm(lock['lse_c']):.4f}"]
                 if n > 1:
                     notes.append("sub: " + " ".join(
                         f"{k}={_fmt(ret[k]) or 'n/a'}" for k in SUB_SCORES))
@@ -590,6 +675,7 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                     "lipsync_lse_d": _fmt(lock["lse_d"]),
                     "lipsync_lse_c": _fmt(lock["lse_c"]),
                     "duration_match": _fmt(lock["duration_match"]),
+                    "directability_score": _fmt(direct),
                     "notes": "; ".join(notes),
                 })
                 detail.append({
@@ -597,6 +683,7 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                     "retention_score": ret["retention_score"], "lse_d": lock["lse_d"],
                     "lse_c": lock["lse_c"], "duration_match": lock["duration_match"],
                     "same_words": ret["same_words"], "duration_fit": ret["duration_fit"],
+                    "directability": direct,
                 })
                 prior.append(wav)
 

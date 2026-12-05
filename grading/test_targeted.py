@@ -89,9 +89,32 @@ def main():
     case("same_words wrong line (B's bug)", lambda: ret(wrong, 2, ["same_words"], [], [base], script=SCRIPT),
          "same_words<=0.2",
          lambda r: (f"same_words={r['same_words']:.3f} heard={r['transcript']!r}", r["same_words"] <= 0.2))
-    case("pause_after_way", lambda: ret(base, 2, ["pause_after_way"], [], [base]),
-         "notes: 'pause_after_way: not scored, deferred'",
-         lambda r: ("; ".join(r["notes"]), "pause_after_way: not scored, deferred" in r["notes"]))
+    y = score._load(base)
+    way_end = next(w[2] for w in score._transcription(base)[1] if score._bare(w[0]) == "way")
+    cut = int(way_end * score.SR)
+    paused = wav("paused", np.concatenate([y[:cut], np.zeros(int(0.5 * score.SR), np.float32), y[cut:]]))
+    case("pause_after_way (new) with a 0.5 s pause",
+         lambda: ret(paused, 2, [], ["pause_after_way"], [base], pause_baseline_wav=base),
+         "new_trait=1, pause ~0.5s",
+         lambda r: (f"new_trait={r['new_trait']} | {r['notes'][0]}", r["new_trait"] == 1.0))
+    case("pause_after_way (new) without a pause",
+         lambda: ret(base, 2, [], ["pause_after_way"], [base], pause_baseline_wav=base),
+         "new_trait=0",
+         lambda r: (f"new_trait={r['new_trait']} | {r['notes'][0]}", r["new_trait"] == 0.0))
+    case("pause_after_way retained, then dropped",
+         lambda: (ret(paused, 3, ["pause_after_way"], [], [base, paused], pause_baseline_wav=base),
+                  ret(base, 3, ["pause_after_way"], [], [base, paused], pause_baseline_wav=base)),
+         "retained_acoustic 1 (kept) and 0 (dropped)",
+         lambda r: (f"kept={r[0]['retained_acoustic']} dropped={r[1]['retained_acoustic']}",
+                    r[0]["retained_acoustic"] == 1.0 and r[1]["retained_acoustic"] == 0.0))
+    case("pause_after_<word> when the word is not spoken",
+         lambda: ret(base, 2, [], ["pause_after_banana", "louder"], [base], pause_baseline_wav=base),
+         "note says not scored; pause not counted",
+         lambda r: (r["notes"][0], "not scored" in r["notes"][0]))
+    case("directability_score",
+         lambda: [score.directability(0.6, c) for c in (0.5, score.LOCK_LSE_C_FLOOR, 2.9275, 9.0)],
+         "[0.3, 0.3, 0.55, 0.8] (lock_norm 0, 0, 0.5, 1)",
+         lambda r: (str([round(x, 3) for x in r]), [round(x, 3) for x in r] == [0.3, 0.3, 0.55, 0.8]))
     tags = ([score.SAME_WORDS_TRAIT, score.FITS_DURATION_TRAIT, "louder"], ["lower_pitch"])
     case("silent take vs flawed spoken take",
          lambda: (ret(silent, 2, *tags, [louder], script=SCRIPT, duration_match=0.0,
@@ -101,7 +124,7 @@ def main():
          "silent retention < spoken retention",
          lambda r: (f"silent={r[0]['retention_score']:.3f} spoken={r[1]['retention_score']:.3f}",
                     r[0]["retention_score"] < r[1]["retention_score"]))
-    case("all-NaN retention", lambda: ret(base, 2, ["pause_after_way"], ["lower_pitch"], [silent]),
+    case("all-NaN retention", lambda: ret(base, 2, ["smiling"], ["lower_pitch"], [silent]),
          "raises GradingError",
          lambda r: (f"returned retention={r['retention_score']}", False))
 
@@ -126,7 +149,7 @@ def main():
 
     def summary():
         det = [{"model_id": m, "round": n, "retention_score": 1.0 if n == 1 else v,
-                "lse_d": 10.0 + n, "lse_c": 3.0, "duration_match": 0.2, "same_words": 1.0,
+                "lse_d": 10.0 + n, "lse_c": 3.0, "directability": 0.5 if n == 1 else v / 2, "duration_match": 0.2, "same_words": 1.0,
                 "duration_fit": 1.0}
                for m, v in (("model_b", 0.4), ("model_a", 0.8)) for n in (1, 2, 3) for _ in range(2)]
         with tempfile.TemporaryDirectory() as d:
@@ -138,6 +161,7 @@ def main():
                     [(x["model_id"], x["round"]) for x in r] ==
                     [(m, n) for m in ("model_a", "model_b") for n in ("1", "2", "3", "all")]
                     and [x["retention_score"] for x in r if x["round"] == "all"] == ["0.8000", "0.4000"]
+                    and [x["directability_score"] for x in r if x["round"] == "all"] == ["0.4000", "0.2000"]
                     and all(x["n_rows"] == (6 if x["round"] == "all" else 2) for x in r)))
 
     width = max(len(c[0]) for c in cases)
