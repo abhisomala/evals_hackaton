@@ -1,0 +1,108 @@
+[
+  {
+    "round": 1,
+    "instruction": "Louder, please.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] We'll stop in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_19_literal/round_1.wav",
+    "duration_sec": 2.16,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:38:05+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Lower your pitch a little.",
+    "prior_instructions": [
+      "Louder, please."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [lower, deeper voice] We'll stop in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_19_literal/round_1.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_19_literal/round_2.wav",
+    "duration_sec": 1.92,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:38:06+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Insert a brief pause right after 'stop'.",
+    "prior_instructions": [
+      "Louder, please.",
+      "Lower your pitch a little."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [lower, deeper voice] We'll stop... in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_19_literal/round_2.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_19_literal/round_3.wav",
+    "duration_sec": 2.64,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T21:38:07+00:00"
+  }
+]
