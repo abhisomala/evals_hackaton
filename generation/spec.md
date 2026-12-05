@@ -34,27 +34,31 @@ Use ElevenLabs eleven_v3's audio tags / voice_settings for directed emotional co
 (e.g. tags for anger, pacing, quietness) — don't just stuff adjectives into the text prompt
 if the API has a structured control path.
 
-## Models — test at least two, this is required
-Anchor set (call native APIs directly, guaranteed instruction support, build/prove on these first):
-- `eleven_v3` (ElevenLabs, directed audio-tag control)
-- `gpt-4o-mini-tts` (OpenAI, directed via its `instructions` param: accent, emotional range,
-  intonation, pace, tone, whispering)
+## Models — final tiered plan, do not keep revising this
+Tier 1 — build and prove the pipeline on these first, native APIs, all directly instructable:
+- `eleven_v3` (ElevenLabs, inline audio tags + voice_settings)
+- `gpt-4o-mini-tts` (OpenAI, `instructions` param: accent, emotion, pace, tone)
+- Hume Octave (plain-English acting/performance direction — closest fit to literal ADR notes)
 
-Stretch set (via Vercel AI Gateway credit, same SDK/auth for all, add only if time remains
-after the anchor set works end to end):
-- `fish-audio/s1` (emotion/tone/sfx markers)
-- `xai/grok-tts` (speech tags)
-- a Gemini TTS model (check exact model id on the AI Gateway models page)
+Tier 2 — add only once Tier 1 runs clean end to end, same effort level as Tier 1:
+- Google Gemini TTS (style prompts in plain English; direct API or via Vercel AI Gateway, either is fine)
 
-IMPORTANT: before adding any stretch model, test with ONE throwaway call whether the gateway's
-generic generateSpeech() actually passes through vendor-specific instruction/tag parameters, or
-silently strips them to plain text+voice. If it strips them, that model loses its directed-control
-capability and is not a fair comparison — flag this to the team immediately rather than silently
-including a crippled model in results.
+Tier 3 — exactly ONE stretch slot, highest narrative payoff, run on Modal's GPU credit (not
+locally, avoid CUDA/driver setup risk on a laptop):
+- Step-Audio-EditX — this is the paper already cited as closest prior work in the novelty
+  argument. Running it through the actual task and showing it fails the video-lock constraint
+  turns a citation into a demonstrated result. Do NOT also attempt IndexTTS2, CosyVoice, or
+  Parler-TTS — one open-source model is the ceiling given time left, and this is the
+  highest-value one. If Step-Audio-EditX setup stalls on Modal after a reasonable number of
+  tries, drop Tier 3 entirely rather than burning the rest of the session on it.
 
-Parameterize model_id (and which API/gateway each one calls) as a loop/config, don't hardcode one
-model. This is required by the hackathon rubric's "results that separate models" criterion, not
-optional polish.
+If using Vercel AI Gateway for any model: test with ONE throwaway call first whether its generic
+generateSpeech() actually passes through vendor-specific instruction/tag parameters, or silently
+strips them to plain text+voice. A stripped model is not a fair comparison, flag it immediately.
+
+Parameterize model_id (and which API each one calls) as a loop/config, don't hardcode one model.
+This whole multi-model requirement is the hackathon rubric's "results that separate models"
+criterion, not optional polish.
 
 ## Output contract — exact, do not deviate
 - `generation/outputs/<model_id>/<clip_id>/round_<n>.wav` for n in 1,2,3

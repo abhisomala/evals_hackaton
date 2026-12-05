@@ -43,12 +43,11 @@ Cite both in the writeup.
 - `grading/results.csv` — columns: model_id, clip_id, round, retention_score, lipsync_lse_d,
   lipsync_lse_c, duration_match, notes
 
-## Models tested
-Anchor: `eleven_v3` (ElevenLabs direct) and `gpt-4o-mini-tts` (OpenAI direct) — both have real
-directed-instruction control, native APIs, build/prove the pipeline on these first.
-Stretch (via Vercel AI Gateway credit, add only if time remains): Fish Audio `s1`, xAI `grok-tts`,
-a Gemini TTS model. Verify the gateway passes through instruction/tag params before trusting a
-stretch model's results — see generation/spec.md for the exact check.
+## Models tested — final, see generation/spec.md for full detail
+Tier 1 (build first): eleven_v3, gpt-4o-mini-tts, Hume Octave
+Tier 2 (if time remains): Google Gemini TTS
+Tier 3 (one stretch slot, on Modal GPU credit): Step-Audio-EditX — the cited closest prior work,
+run as an actual baseline to turn the novelty citation into a demonstrated result.
 This satisfies the rubric's "results that separate models" criterion.
 
 ## Stack
