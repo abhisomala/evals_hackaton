@@ -94,8 +94,23 @@ There is no pitch, volume, pause or duration control (the paper's duration contr
 the v2 release), so those notes count only if the emotion scores happen to carry them. Say
 this in the writeup. Generation is seeded (`seed` 0) so reruns are repeatable.
 
-ElevenLabs has no free-text instruction field, so its notes are translated by the lexicons
-in `generate.py`, applied in order:
+## Note tracks
+
+`tasks.json` has two versions of each clip: `_literal` (plain notes: "Lower your pitch.") and
+`_director` (scene notes the model must interpret: "The music in the car is blasting.").
+Each round's `instruction` there holds every note so far; the pipeline uses `note_only` (the
+newest note) and keeps the history itself, so no note is sent twice.
+
+- Free-text models (`gpt-4o-mini-tts`, `gemini-tts`, `indextts2`) get both tracks the same way.
+- `eleven_v3` / `eleven_v4`: literal notes go through the lexicons below. Director notes are
+  sent verbatim, one free-form audio tag per note (`[The music in the car is blasting] …`),
+  so ElevenLabs does its own interpreting. v3 tags are open-ended, but long ones may be
+  ignored or spoken aloud; listen before trusting those scores.
+- `step-audio-editx` runs only the literal clips: it takes fixed labels, so a director
+  note would need our code to do the interpreting.
+
+ElevenLabs has no free-text instruction field, so its literal notes are translated by the
+lexicons in `generate.py`, applied in order:
 
 - Pitch → `[higher pitch]` / `[lower, deeper voice]` (v3 has no pitch setting; its docs
   recommend descriptive tags). Volume → `[projecting loudly]` / `[quietly]`.

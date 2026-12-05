@@ -68,6 +68,22 @@ def task_script(task: dict) -> str:
 # --------------------------------------------------------------------------------------
 # Turning the note history into vendor input.
 # --------------------------------------------------------------------------------------
+def round_note(rnd: dict) -> str:
+    """The note this round adds.
+
+    tasks.json's `instruction` is cumulative (every note so far, as one text) and `note_only`
+    is the newest note alone. The pipeline keeps the note history itself (prior_instructions),
+    so it uses `note_only`; falling back to `instruction` for tasks without it (older schema,
+    where `instruction` was the newest note only).
+    """
+    return rnd.get("note_only") or rnd["instruction"]
+
+
+def note_style(task: dict) -> str:
+    """'director' (scene notes the model must interpret) or 'literal' (plain-language notes)."""
+    return task.get("track") or task["rounds"][0].get("note_style") or "literal"
+
+
 def compose_direction(prior: list[str], current: str, target_duration_sec: float | None) -> str:
     """Plain-English direction for models that take free-text instructions (OpenAI).
 
@@ -105,17 +121,23 @@ def compose_direction(prior: list[str], current: str, target_duration_sec: float
 # giving ElevenLabs an empty direction: extend the lexicons when Person A's real notes land.
 ELEVENLABS_TAG_LEXICON: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bang(er|ry|rier|rily)\b", re.I), "angry"),
-    (re.compile(r"\b(quiet(er|ly|ness)?|soft(er|ly)?|hushed)\b|sleeping in the next room", re.I), "quietly"),
+    (re.compile(
+        r"\b(quiet(er|ly|ness)?|soft(er|ly)?|hushed)\b|sleeping in the next room"
+        r"|\bvolume down\b|\b(lower|drop|reduc)\w* (the |your )?volume\b", re.I), "quietly"),
     (re.compile(r"\bwhisper", re.I), "whispers"),
-    (re.compile(r"\b(loud(er|ly)?|project(ing)?|extra volume)\b", re.I), "projecting loudly"),
+    (re.compile(
+        r"\b(loud(er|ly)?|project(ing)?|extra volume)\b"
+        r"|\b(rais|increas|boost)\w* (the |your )?volume\b|\bvolume up\b", re.I), "projecting loudly"),
     (re.compile(r"\b(shout(ing)?|yell(ing)?)\b", re.I), "shouting"),
     # v3 has no pitch setting; its docs recommend descriptive tags for voice quality.
     (re.compile(
-        r"\b(lift|rais)\w* the pitch|\bpitch\w* (it )?(a bit |slightly )?(higher|up)\b|\bhigher pitch\b",
+        r"\b(lift|rais)\w* (the |your )?pitch|\bpitch\w* (it |your voice )?(a bit |slightly )?(higher|up)\b"
+        r"|\bhigher (in )?pitch\b|\bup in pitch\b",
         re.I), "higher pitch"),
     (re.compile(
-        r"\b(drop|lower)\w* the pitch|\bpitch\w* (it )?(a bit |slightly )?(lower|down)\b|\blower pitch\b"
-        r"|\bdeeper\b", re.I), "lower, deeper voice"),
+        r"\b(drop|lower)\w* (the |your )?pitch|\bpitch\w* (it |your voice )?(a bit |slightly )?(lower|down)\b"
+        r"|\blower (in )?pitch\b|\bdown in pitch\b|\bdeeper\b|\bvoice down lower\b",
+        re.I), "lower, deeper voice"),
     (re.compile(r"\bhesita(nt|nce|nt|tion|ting|te)\b|\bunsure\b", re.I), "hesitant"),
     (re.compile(r"\bwarm(th|er|ly)?\b", re.I), "warmly"),
     (re.compile(r"\b(sad(der|ly|ness)?|sorrow(ful)?)\b", re.I), "sad"),
@@ -166,7 +188,7 @@ _CLAUSE_SPLIT = re.compile(r"[,.;:!?]|\bbut\b|\band\b", re.I)
 # "Add a short pause after 'way'", "Hold for a moment after 'think'", "Keep the pause after 'stop'".
 # The quoted word may contain an apostrophe ("after 'doctor's'"); curly quotes are accepted.
 PAUSE_PATTERN = re.compile(
-    r"\b(pause|hold)\b[^'\u2018\u2019\"\u201c\u201d]*?\bafter\s+['\u2018\"\u201c]"
+    r"\b(pause|hold|beat|gap|break)\b[^'\u2018\u2019\"\u201c\u201d]*?\bafter\s+['\u2018\"\u201c]"
     r"((?:[^'\u2019\"\u201d]|['\u2019](?=\w))+)['\u2019\"\u201d]",
     re.I,
 )
@@ -175,7 +197,7 @@ PAUSE_MARK = "..."
 # Notes (or parts of notes) that ask for no change; matched so preflight doesn't flag them.
 NEUTRAL_PATTERNS = [
     re.compile(r"\bsame (volume|pace|tone)\b", re.I),
-    re.compile(r"\bfinish on time\b", re.I),
+    re.compile(r"\bfinish (the line )?on time\b|\bend at the same time\b", re.I),
 ]
 
 
@@ -399,6 +421,7 @@ class RoundRequest:
     target_duration_sec: float | None
     state: dict[str, Any] = field(default_factory=dict)  # backend-specific carry-over between rounds
     source_file: str | None = None  # the clip's original video (tasks.json source_file), repo-relative
+    note_style: str = "literal"  # "director": scene notes the model must interpret itself
 
 
 @dataclass
@@ -439,6 +462,10 @@ class Backend:
         """Problems that would make this backend fail; checked before any API call."""
         return []
 
+    def skip_reason(self, task: dict) -> str | None:
+        """Why this model doesn't run this clip at all (None: it does)."""
+        return None
+
     def run(self, req: RoundRequest, dry_run: bool) -> RoundResult:
         api_params, prior_audio = self.build(req)
         if dry_run:
@@ -462,10 +489,12 @@ class ElevenLabsV3(Backend):
     def preflight(self, tasks: list[dict]) -> list[str]:
         problems = []
         for task in tasks:
+            if note_style(task) == "director":
+                continue  # sent verbatim as free-form tags; no lexicon involved
             controls = ElevenControls()
             for rnd in task["rounds"]:
                 where = f"{self.model_id}: {task['clip_id']} round {rnd['round']}"
-                note = rnd["instruction"]
+                note = round_note(rnd)
                 for word in [v for _, kind, v in note_to_actions(note) if kind == "pause"]:
                     try:
                         insert_pauses(task.get("script") or "", [word])
@@ -484,6 +513,8 @@ class ElevenLabsV3(Backend):
         return problems
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        if req.note_style == "director":
+            return self.build_director(req)
         c = notes_to_controls(req.prior_instructions + [req.instruction])
         tags, dropped, pauses = c.tags, c.dropped, c.pauses
         text = " ".join([f"[{t}]" for t in tags] + [insert_pauses(req.line, pauses)])
@@ -502,6 +533,35 @@ class ElevenLabsV3(Backend):
             "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
             "tags_dropped_by_later_notes": dropped,
             "pauses_after": pauses,
+            "target_duration_sent": False,
+        }
+        prior_audio = {
+            "path": req.prior_audio_path,
+            "used": False,
+            "how": f"{self.model_id} text-to-speech takes no reference audio; note history is sent as tags",
+        }
+        return api_params, prior_audio
+
+    def build_director(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Director-track notes, sent verbatim as free-form audio tags.
+
+        Scene notes ("The music in the car is blasting") are the model's to interpret, so no
+        lexicon translates them: each note so far becomes one tag, in order, before the line.
+        v3 tags are open-ended descriptions rather than a fixed list, but long ones may be
+        ignored or read aloud; listen to a take before trusting the scores.
+        """
+        notes = req.prior_instructions + [req.instruction]
+        tags = [f"[{n.strip().rstrip('.!')}]" for n in notes]
+        voice_id = os.environ.get("ELEVENLABS_VOICE_ID", self.default_voice_id)
+        api_params = {
+            "endpoint": self.url.format(voice_id=voice_id),
+            "query": {"output_format": self.output_format},
+            "body": {
+                "text": " ".join(tags + [req.line]),
+                "model_id": self.model_id,
+                "voice_settings": {"stability": self.stability},
+            },
+            "direction_channel": "director notes verbatim as free-form audio tags (cumulative)",
             "target_duration_sent": False,
         }
         prior_audio = {
@@ -728,6 +788,11 @@ class StepAudioEditXOnModal(Backend):
 
         return modal_deploy_problem(self.model_id, APP_NAME, CLASS_NAME, "modal_step_audio.py")
 
+    def skip_reason(self, task: dict) -> str | None:
+        if note_style(task) == "director":
+            return "director notes need free-text direction; Step-Audio-EditX only takes fixed labels"
+        return None
+
     def preflight(self, tasks: list[dict]) -> list[str]:
         problems = ElevenLabsV3(None).preflight(tasks)  # same note lexicons
         problems = [p.replace("eleven_v3:", f"{self.model_id}:", 1) for p in problems]
@@ -738,12 +803,12 @@ class StepAudioEditXOnModal(Backend):
             prior: list[str] = []
             for rnd in task["rounds"]:
                 try:
-                    plan = step_audio_round_plan(task.get("script") or "", prior, rnd["instruction"])
+                    plan = step_audio_round_plan(task.get("script") or "", prior, round_note(rnd))
                 except PipelineError:
                     break  # already reported by the lexicon preflight
                 # A round with no ops is fine ("keep the pitch": the take passes through unedited).
                 # One whose new traits all have no label fails only that clip, in call().
-                prior.append(rnd["instruction"])
+                prior.append(round_note(rnd))
         return problems
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -957,6 +1022,7 @@ def generate_round(
     state: dict[str, Any],
     dry_run: bool = False,
     source_file: str | None = None,
+    note_style: str = "literal",
 ) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """Generate one round for one model and clip.
 
@@ -973,6 +1039,7 @@ def generate_round(
         target_duration_sec=target_duration_sec,
         state=state,
         source_file=source_file,
+        note_style=note_style,
     )
     result = backend.run(req, dry_run)
     wav_path = clip_dir / f"round_{round_num}.wav"
@@ -1002,13 +1069,13 @@ def planned_api_params(backend: Backend, task: dict, line: str) -> list[dict[str
     params, prior = [], []
     for rnd in task["rounds"]:
         req = RoundRequest(
-            clip_id=task["clip_id"], round_num=rnd["round"], line=line, instruction=rnd["instruction"],
+            clip_id=task["clip_id"], round_num=rnd["round"], line=line, instruction=round_note(rnd),
             prior_instructions=list(prior), prior_audio_path=None,
             target_duration_sec=task.get("original_duration_sec"),
-            source_file=task.get("source_file"),
+            source_file=task.get("source_file"), note_style=note_style(task),
         )
         params.append(json.loads(json.dumps(backend.build(req)[0])))
-        prior.append(rnd["instruction"])
+        prior.append(round_note(rnd))
     return params
 
 
@@ -1030,7 +1097,7 @@ def existing_clip_status(backend: Backend, clip_dir: Path, task: dict, line: str
     except (ValueError, KeyError, TypeError):
         return "unreadable log"
     wanted = [
-        (r["round"], r["instruction"], line, task.get("original_duration_sec")) for r in task["rounds"]
+        (r["round"], round_note(r), line, task.get("original_duration_sec")) for r in task["rounds"]
     ]
     if logged != wanted:
         return "notes, line or target duration changed since these takes were made"
@@ -1103,12 +1170,13 @@ def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_r
             backend,
             clip_id,
             rnd["round"],
-            rnd["instruction"],
+            round_note(rnd),
             prior_instructions,
             prior_audio_path,
             line=line,
             target_duration_sec=task.get("original_duration_sec"),
             source_file=task.get("source_file"),
+            note_style=note_style(task),
             clip_dir=work_dir,
             state=state,
             dry_run=dry_run,
@@ -1127,7 +1195,7 @@ def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_r
                 f"  {backend.model_id}/{clip_id} round {rnd['round']}: "
                 f"{entry['duration_sec']:.2f}s (target {entry['target_duration_sec']}s)"
             )
-        prior_instructions.append(rnd["instruction"])
+        prior_instructions.append(round_note(rnd))
         prior_audio_path = wav_path
     if not dry_run:
         publish_clip(work_dir, clip_dir, backup_dir(output_dir, backend.model_id, clip_id))
@@ -1166,7 +1234,7 @@ def run_all_tasks(
             print(f"warning: {task['clip_id']} has {len(task['rounds'])} rounds, spec expects 3", file=sys.stderr)
     backends = [BACKENDS[m](None) for m in model_ids]
     for backend in backends:
-        problems += backend.preflight(tasks)
+        problems += backend.preflight([t for t in tasks if not backend.skip_reason(t)])
         if not dry_run and (problem := backend.credential_problem()):
             problems.append(problem)
     if problems:
@@ -1181,6 +1249,9 @@ def run_all_tasks(
             print(f"== {backend.model_id}")
             for task in tasks:
                 clip_dir = output_dir / backend.model_id / task["clip_id"]
+                if reason := backend.skip_reason(task):
+                    print(f"  {backend.model_id}/{task['clip_id']}: not run ({reason})")
+                    continue
                 try:
                     if not dry_run:
                         recover_interrupted_publish(output_dir, backend.model_id, task["clip_id"])
