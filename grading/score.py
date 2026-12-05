@@ -50,20 +50,24 @@ RESULT_COLUMNS = [
 ]
 
 # directability_score = mean(retention_score, lock_norm), where
-# lock_norm = clip((lipsync_lse_c - FLOOR) / (CEIL - FLOOR), 0, 1).
+# lock_norm = clip((lipsync_lse_c - FLOOR) / (CEIL - FLOOR), 0, 1) * max(0, 1 - |av_offset| / 15).
+# The offset factor stops SyncNet's best-shift search from giving full lock credit to audio that
+# only syncs after shifting it up to 15 frames (0.6 s) against the picture.
 # FLOOR / CEIL are the mean LSE-C of digital silence / of each clip's own soundtrack on the
 # 20 real clips (grading/reference/summary.csv), so 0 = "no better than silence" and
 # 1 = "as locked as the original recording".
 LOCK_LSE_C_FLOOR = 0.8191
 LOCK_LSE_C_CEIL = 5.0359
+LOCK_OFFSET_ZERO_FRAMES = 15
 
 
-def lock_norm(lse_c):
-    return float(np.clip((lse_c - LOCK_LSE_C_FLOOR) / (LOCK_LSE_C_CEIL - LOCK_LSE_C_FLOOR), 0, 1))
+def lock_norm(lse_c, av_offset_frames=0):
+    conf = np.clip((lse_c - LOCK_LSE_C_FLOOR) / (LOCK_LSE_C_CEIL - LOCK_LSE_C_FLOOR), 0, 1)
+    return float(conf * max(0.0, 1 - abs(av_offset_frames) / LOCK_OFFSET_ZERO_FRAMES))
 
 
-def directability(retention_score, lse_c):
-    return (retention_score + lock_norm(lse_c)) / 2.0
+def directability(retention_score, lse_c, av_offset_frames=0):
+    return (retention_score + lock_norm(lse_c, av_offset_frames)) / 2.0
 
 # Trait tag -> list of (acoustic feature, expected direction). +1 = increases, -1 = decreases.
 TRAIT_FEATURES = {
@@ -730,8 +734,9 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                                       script=task_script(task),
                                       duration_match=lock["duration_match"],
                                       original_duration_sec=task["original_duration_sec"])
-                direct = directability(ret["retention_score"], lock["lse_c"])
-                notes = ret["notes"] + lock["notes"] + [f"lock_norm={lock_norm(lock['lse_c']):.4f}"]
+                direct = directability(ret["retention_score"], lock["lse_c"], lock["av_offset_frames"])
+                notes = ret["notes"] + lock["notes"] + [
+                    f"lock_norm={lock_norm(lock['lse_c'], lock['av_offset_frames']):.4f}"]
                 if True:
                     notes.append("sub: " + " ".join(
                         f"{k}={_fmt(ret[k]) or 'n/a'}" for k in SUB_SCORES))
@@ -777,6 +782,24 @@ def _write_results(rows, results_path):
     os.replace(tmp, results_path)
 
 
+def recompute_directability(results_paths):
+    """Rewrite directability_score in results CSVs from each row's stored retention_score,
+    lipsync_lse_c and av_offset (parsed from notes); nothing else in the row changes."""
+    for p in results_paths:
+        with open(p) as f:
+            rows = list(csv.DictReader(f))
+        for r in rows:
+            m = re.search(r"av_offset=(-?\d+)f", r["notes"])
+            if m is None:
+                raise GradingError(f"{p}: no av_offset in notes for {r['clip_id']} round {r['round']}")
+            if r["retention_score"] in ("", None) or r["lipsync_lse_c"] in ("", None):
+                continue
+            r["directability_score"] = _fmt(directability(
+                float(r["retention_score"]), float(r["lipsync_lse_c"]), int(m.group(1))))
+        _write_results(rows, p)
+        logger.info("recomputed directability for %d rows in %s", len(rows), p)
+
+
 def summarize_results(results_paths, summary_path):
     """Merge per-model results CSVs into one summary (no rescoring)."""
     def num(x):
@@ -808,10 +831,15 @@ def main(argv=None):
                    help="score the takes that exist instead of failing on missing ones (partial runs)")
     p.add_argument("--summarize", nargs="+", metavar="RESULTS_CSV",
                    help="only merge these results CSVs into --summary (no rescoring)")
+    p.add_argument("--recompute-directability", action="store_true",
+                   help="with --summarize: first rewrite directability_score in those CSVs from "
+                        "their stored retention, LSE-C and av_offset (no rescoring)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         if args.summarize:
+            if args.recompute_directability:
+                recompute_directability(args.summarize)
             summarize_results(args.summarize, args.summary or os.path.join(
                 os.path.dirname(os.path.abspath(args.results)), "summary.csv"))
             return 0

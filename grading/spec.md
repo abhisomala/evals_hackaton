@@ -70,3 +70,10 @@ which is the same input the per-take pipeline produced.
 
 ## Do not touch
 data/, generation/, writeup/ (read generation/outputs/ and data/, never write to either)
+
+## Lock offset penalty
+`lock_norm = clip((lipsync_lse_c - FLOOR) / (CEIL - FLOOR), 0, 1) * max(0, 1 - |av_offset| / 15)`, so a take that
+only syncs after SyncNet shifts it N frames loses N/15 of its lock credit (zero at 15 frames = 0.6 s).
+`av_offset` is the `av_offset=<n>f` entry in each row's notes. Existing results CSVs can be updated without
+rescoring: `python grading/score.py --summarize grading/results_*.csv --recompute-directability --summary grading/summary.csv`
+rewrites only `directability_score` (the `lock_norm=` note in older rows still shows the pre-penalty value).

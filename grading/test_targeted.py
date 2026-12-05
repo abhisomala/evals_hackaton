@@ -124,6 +124,10 @@ def main():
          lambda: [score.directability(0.6, c) for c in (0.5, score.LOCK_LSE_C_FLOOR, 2.9275, 9.0)],
          "[0.3, 0.3, 0.55, 0.8] (lock_norm 0, 0, 0.5, 1)",
          lambda r: (str([round(x, 3) for x in r]), [round(x, 3) for x in r] == [0.3, 0.3, 0.55, 0.8]))
+    case("lock offset penalty",
+         lambda: [score.lock_norm(9.0, o) for o in (0, 3, -6, 15, -20)],
+         "[1.0, 0.8, 0.6, 0.0, 0.0] (linear to 0 at 15 frames)",
+         lambda r: (str([round(x, 3) for x in r]), [round(x, 3) for x in r] == [1.0, 0.8, 0.6, 0.0, 0.0]))
     tags = ([score.SAME_WORDS_TRAIT, score.FITS_DURATION_TRAIT, "louder"], ["lower_pitch"])
     case("silent take vs flawed spoken take",
          lambda: (ret(silent, 2, *tags, base, script=SCRIPT, duration_match=0.0,
