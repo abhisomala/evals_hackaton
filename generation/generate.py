@@ -87,19 +87,31 @@ def compose_direction(prior: list[str], current: str, target_duration_sec: float
 
 
 # ElevenLabs v3 has no free-text instruction field. Its structured control paths are inline
-# audio tags (emotion/delivery) and voice_settings.speed (pace: v3 has no pacing tags and no
-# SSML breaks). Notes are mapped onto those with the two lexicons below:
+# audio tags (emotion, delivery, pitch, volume), voice_settings.speed (pace: v3 has no pacing
+# tags and no SSML breaks), and the text itself ("..." after a word for a pause, as the v3
+# docs recommend). Notes are mapped onto those with the lexicons below:
 #   - Notes are applied in order. A negated mention ("less angry", "don't shout") removes
 #     that tag or resets the pace; it never adds it.
 #   - A later tag replaces earlier tags it contradicts (TAG_CONFLICTS), so "quieter" then
 #     "louder" ends as [shouting], not [quietly] [shouting]. The last pace note wins.
-# A note that matches neither lexicon stops the run during preflight rather than silently
+#   - A pause note ("add a short pause after 'way'") inserts "..." after that word in the line.
+#   - NEUTRAL_PATTERNS ("same volume and pace", "still finish on time") need no control but
+#     count as understood.
+# A note that matches no lexicon stops the run during preflight rather than silently
 # giving ElevenLabs an empty direction: extend the lexicons when Person A's real notes land.
 ELEVENLABS_TAG_LEXICON: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bang(er|ry|rier|rily)\b", re.I), "angry"),
-    (re.compile(r"\b(quiet(er|ly|ness)?|soft(er|ly)?|hushed)\b", re.I), "quietly"),
+    (re.compile(r"\b(quiet(er|ly|ness)?|soft(er|ly)?|hushed)\b|sleeping in the next room", re.I), "quietly"),
     (re.compile(r"\bwhisper", re.I), "whispers"),
-    (re.compile(r"\b(loud(er|ly)?|shout(ing)?|yell(ing)?)\b", re.I), "shouting"),
+    (re.compile(r"\b(loud(er|ly)?|project(ing)?|extra volume)\b", re.I), "projecting loudly"),
+    (re.compile(r"\b(shout(ing)?|yell(ing)?)\b", re.I), "shouting"),
+    # v3 has no pitch setting; its docs recommend descriptive tags for voice quality.
+    (re.compile(
+        r"\b(lift|rais)\w* the pitch|\bpitch\w* (it )?(a bit |slightly )?(higher|up)\b|\bhigher pitch\b",
+        re.I), "higher pitch"),
+    (re.compile(
+        r"\b(drop|lower)\w* the pitch|\bpitch\w* (it )?(a bit |slightly )?(lower|down)\b|\blower pitch\b"
+        r"|\bdeeper\b", re.I), "lower, deeper voice"),
     (re.compile(r"\bhesita(nt|nce|nt|tion|ting|te)\b|\bunsure\b", re.I), "hesitant"),
     (re.compile(r"\bwarm(th|er|ly)?\b", re.I), "warmly"),
     (re.compile(r"\b(sad(der|ly|ness)?|sorrow(ful)?)\b", re.I), "sad"),
@@ -124,7 +136,8 @@ ELEVENLABS_PACE_LEXICON: list[tuple[re.Pattern[str], float]] = [
 
 # Tags that can't hold at the same time; a newer one removes the older ones it lists.
 _CONFLICT_GROUPS = [
-    ({"quietly", "whispers"}, {"shouting"}),
+    ({"quietly", "whispers"}, {"shouting", "projecting loudly"}),
+    ({"higher pitch"}, {"lower, deeper voice"}),
     ({"happy"}, {"sad"}),
     ({"calm"}, {"nervous", "excited", "fearful"}),
 ]
@@ -144,6 +157,25 @@ NEGATORS = {
 NEGATION_WINDOW = 4  # words before the trait that are checked
 _CLAUSE_SPLIT = re.compile(r"[,.;:!?]|\bbut\b|\band\b", re.I)
 
+# "Add a short pause after 'way'", "Hold for a moment after 'think'", "Keep the pause after 'stop'".
+PAUSE_PATTERN = re.compile(r"\b(pause|hold)\b[^']*?\bafter '([^']+)'", re.I)
+PAUSE_MARK = "..."
+
+# Notes (or parts of notes) that ask for no change; matched so preflight doesn't flag them.
+NEUTRAL_PATTERNS = [
+    re.compile(r"\bsame (volume|pace|tone)\b", re.I),
+    re.compile(r"\bfinish on time\b", re.I),
+]
+
+
+def _clause_spans(note: str) -> list[tuple[int, int]]:
+    spans, last = [], 0
+    for m in _CLAUSE_SPLIT.finditer(note):
+        spans.append((last, m.start()))
+        last = m.end()
+    spans.append((last, len(note)))
+    return spans
+
 
 def _negated(clause: str, start: int) -> bool:
     words = re.findall(r"[a-z']+", clause[:start].lower())[-NEGATION_WINDOW:]
@@ -151,27 +183,52 @@ def _negated(clause: str, start: int) -> bool:
 
 
 def note_to_actions(note: str) -> list[tuple[str, str, Any]]:
-    """Ordered actions for one note: ("add"|"remove", "tag", name) or ("set", "speed", value|None)."""
+    """Ordered actions for one note.
+
+    ("add"|"remove", "tag", name), ("set", "speed", value|None), ("add"|"remove", "pause", word)
+    or ("none", "neutral", None) for a part that asks for no change.
+    """
     found: list[tuple[int, tuple[str, str, Any]]] = []
-    offset = 0
-    for clause in _CLAUSE_SPLIT.split(note):
+    # Pauses first, on the whole note: the quoted word must not be split into clauses.
+    for m in PAUSE_PATTERN.finditer(note):
+        clause_start = max((b.end() for b in _CLAUSE_SPLIT.finditer(note, 0, m.start())), default=0)
+        op = "remove" if _negated(note[clause_start:], m.start() - clause_start) else "add"
+        found.append((m.start(), (op, "pause", m.group(2))))
+    for start, end in _clause_spans(note):
+        clause = note[start:end]
         for pattern, tag in ELEVENLABS_TAG_LEXICON:
             for m in pattern.finditer(clause):
                 op = "remove" if _negated(clause, m.start()) else "add"
-                found.append((offset + m.start(), (op, "tag", tag)))
+                found.append((start + m.start(), (op, "tag", tag)))
         for pattern, speed in ELEVENLABS_PACE_LEXICON:
             for m in pattern.finditer(clause):
                 value = None if _negated(clause, m.start()) else speed  # None = back to normal pace
-                found.append((offset + m.start(), ("set", "speed", value)))
-        offset += len(clause) + 1
+                found.append((start + m.start(), ("set", "speed", value)))
+        for pattern in NEUTRAL_PATTERNS:
+            for m in pattern.finditer(clause):
+                found.append((start + m.start(), ("none", "neutral", None)))
     return [action for _, action in sorted(found, key=lambda x: x[0])]
 
 
-def notes_to_controls(notes: list[str]) -> tuple[list[str], float | None, list[str]]:
-    """Apply every note in order. Returns (tags, speed or None, tags that were dropped)."""
+def insert_pauses(line: str, words: list[str]) -> str:
+    """Put PAUSE_MARK after the first occurrence of each word (keeping its punctuation)."""
+    for word in words:
+        m = re.search(rf"(?<![\w']){re.escape(word)}(?![\w'])[,;:]?", line, re.I)
+        if not m:
+            raise PipelineError(f"pause word {word!r} is not in the line {line!r}")
+        line = line[: m.end()] + PAUSE_MARK + line[m.end():]
+    return line
+
+
+def notes_to_controls(notes: list[str]) -> tuple[list[str], float | None, list[str], list[str]]:
+    """Apply every note in order.
+
+    Returns (tags, speed or None, tags that were dropped, words to pause after).
+    """
     tags: list[str] = []
     speed: float | None = None
     dropped: list[str] = []
+    pauses: list[str] = []
 
     def drop(tag: str) -> None:
         if tag in tags:
@@ -180,8 +237,15 @@ def notes_to_controls(notes: list[str]) -> tuple[list[str], float | None, list[s
 
     for note in notes:
         for op, kind, value in note_to_actions(note):
+            if kind == "neutral":
+                continue
             if kind == "speed":
                 speed = value
+            elif kind == "pause":
+                if op == "add" and value.lower() not in [w.lower() for w in pauses]:
+                    pauses.append(value)
+                elif op == "remove":
+                    pauses = [w for w in pauses if w.lower() != value.lower()]
             elif op == "remove":
                 drop(value)
             else:
@@ -189,7 +253,7 @@ def notes_to_controls(notes: list[str]) -> tuple[list[str], float | None, list[s
                     drop(other)
                 if value not in tags:
                     tags.append(value)
-    return tags, speed, dropped
+    return tags, speed, dropped, pauses
 
 
 # --------------------------------------------------------------------------------------
@@ -336,6 +400,11 @@ class ElevenLabsV3(Backend):
         problems = []
         for task in tasks:
             for rnd in task["rounds"]:
+                for word in [v for _, kind, v in note_to_actions(rnd["instruction"]) if kind == "pause"]:
+                    try:
+                        insert_pauses(task.get("script") or "", [word])
+                    except PipelineError as exc:
+                        problems.append(f"eleven_v3: {task['clip_id']} round {rnd['round']}: {exc}")
                 if not note_to_actions(rnd["instruction"]):
                     problems.append(
                         f"eleven_v3: note for {task['clip_id']} round {rnd['round']} maps to no audio tag "
@@ -345,8 +414,8 @@ class ElevenLabsV3(Backend):
         return problems
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-        tags, speed, dropped = notes_to_controls(req.prior_instructions + [req.instruction])
-        text = " ".join([f"[{t}]" for t in tags] + [req.line])
+        tags, speed, dropped, pauses = notes_to_controls(req.prior_instructions + [req.instruction])
+        text = " ".join([f"[{t}]" for t in tags] + [insert_pauses(req.line, pauses)])
         voice_settings: dict[str, Any] = {"stability": self.stability}
         if speed is not None:
             voice_settings["speed"] = speed
@@ -361,6 +430,7 @@ class ElevenLabsV3(Backend):
             },
             "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
             "tags_dropped_by_later_notes": dropped,
+            "pauses_after": pauses,
             "target_duration_sent": False,
         }
         prior_audio = {

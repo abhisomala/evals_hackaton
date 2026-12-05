@@ -44,15 +44,22 @@ the previous take was sent), `output`, `duration_sec` and `target_duration_sec`.
 
 | model_id | Direction sent | Previous take sent? |
 |---|---|---|
-| `eleven_v3` | All notes so far, mapped to inline audio tags (`[angry] [quietly] …`) and `voice_settings.speed` for pace | No, the API takes no reference audio |
+| `eleven_v3` | All notes so far, mapped to inline audio tags (`[lower, deeper voice] [projecting loudly] …`), `...` after a word for a pause, and `voice_settings.speed` for pace | No, the API takes no reference audio |
 | `gpt-4o-mini-tts` | All notes so far plus the target duration, in `instructions` | No, the API takes no reference audio |
 
-ElevenLabs has no free-text instruction field, so its notes go through
-`ELEVENLABS_TAG_LEXICON` / `ELEVENLABS_PACE_LEXICON` in `generate.py`, applied in order:
-a negated mention ("less angry", "don't shout") removes that tag or resets the pace, and a
-later tag replaces earlier ones it contradicts (`TAG_CONFLICTS`, e.g. "quieter" then
-"louder"). Dropped tags are logged in `api_params.tags_dropped_by_later_notes`. A note
-matching neither lexicon stops the run, so extend them when real notes land.
+ElevenLabs has no free-text instruction field, so its notes are translated by the lexicons
+in `generate.py`, applied in order:
+
+- Pitch → `[higher pitch]` / `[lower, deeper voice]` (v3 has no pitch setting; its docs
+  recommend descriptive tags). Volume → `[projecting loudly]` / `[quietly]`.
+- "Pause after 'way'" / "hold after 'think'" → `...` inserted after that word in the line
+  (logged as `api_params.pauses_after`). Preflight checks the word is in the clip's script.
+- A negated mention ("less angry", "don't shout") removes that tag, pause or pace change.
+- A later tag replaces earlier ones it contradicts (`TAG_CONFLICTS`, e.g. "quieter" then
+  "louder"); dropped tags are logged in `api_params.tags_dropped_by_later_notes`.
+- "Same volume and pace" / "still finish on time" ask for no change and add nothing.
+
+A note matching no lexicon stops the run, so extend them if new kinds of note land.
 ElevenLabs also can't be told the target duration.
 
 ## The spoken line
