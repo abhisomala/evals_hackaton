@@ -53,7 +53,7 @@ TRAIT_FEATURES = {
     "warmth": [("spectral_centroid", -1)],
 }
 
-# Relative change thresholds vs the previous round.
+# Change thresholds vs the previous round (relative; absolute for ABSOLUTE_CHANGE_FEATURES).
 NEW_TRAIT_MIN_CHANGE = 0.05   # new trait must move its feature >= 5% in the expected direction
 RETAIN_MAX_REGRESSION = 0.10  # retained trait fails if its feature moves >10% the wrong way
 
@@ -131,8 +131,16 @@ def _cosine(a, b):
     return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 
-def _rel_change(cur, prev):
-    if math.isnan(cur) or math.isnan(prev) or prev == 0:
+# Bounded 0-1 features whose baseline is often exactly 0: compare absolute change instead.
+ABSOLUTE_CHANGE_FEATURES = {"pause_ratio"}
+
+
+def _change(feat, cur, prev):
+    if math.isnan(cur) or math.isnan(prev):
+        return math.nan
+    if feat in ABSOLUTE_CHANGE_FEATURES:
+        return cur - prev
+    if prev == 0:
         return math.nan
     return (cur - prev) / abs(prev)
 
@@ -184,7 +192,7 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
             for feat, direction in TRAIT_FEATURES.get(trait, []):
                 if feat in skip_features:
                     continue
-                delta = _rel_change(feats[feat], prev[feat])
+                delta = _change(feat, feats[feat], prev[feat])
                 if not math.isnan(delta):
                     outcomes.append(passes(direction * delta))
         return float(np.mean(outcomes)) if outcomes else math.nan
