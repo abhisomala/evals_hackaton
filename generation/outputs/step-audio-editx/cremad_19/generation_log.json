@@ -1,0 +1,103 @@
+[
+  {
+    "round": 1,
+    "instruction": "Project more, like they're across the room.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "audio of data/clips/1052_WSI_NEU_XX.mp4",
+      "prompt_text": "We'll stop in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "loudly"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "round 1 edits the actor's original audio from data/clips/1052_WSI_NEU_XX.mp4"
+    },
+    "output": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_19/round_1.wav",
+    "duration_sec": 2.16,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T20:40:31+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Pitch it a bit lower. Same volume and pace. Keep the extra volume.",
+    "prior_instructions": [
+      "Project more, like they're across the room."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "We'll stop in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "deeply"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_19/round_1.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_19/round_2.wav",
+    "duration_sec": 2.28,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T20:40:33+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Add a short pause after 'stop'. Still finish on time. Keep the extra volume and the lower pitch.",
+    "prior_instructions": [
+      "Project more, like they're across the room.",
+      "Pitch it a bit lower. Same volume and pace. Keep the extra volume."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "We'll stop in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "clone",
+          "target_text": "We'll stop... in a couple of minutes"
+        }
+      ],
+      "unexpressed": [],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_19/round_2.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "/Users/etl/projects/evals_hackaton/generation/outputs/step-audio-editx/cremad_19/round_3.wav",
+    "duration_sec": 2.52,
+    "target_duration_sec": 2.4,
+    "generated_at": "2026-12-05T20:40:35+00:00"
+  }
+]

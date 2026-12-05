@@ -8,3 +8,4 @@ pandas
 scipy
 httpx
 python-dotenv
+modal

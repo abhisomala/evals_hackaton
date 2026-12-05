@@ -1,0 +1,115 @@
+[
+  {
+    "round": 1,
+    "instruction": "The kids are crying in the back and you have to be heard over them.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "audio of data/clips/1015_WSI_SAD_XX.mp4",
+      "prompt_text": "We'll stop in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "loudly"
+        }
+      ],
+      "unexpressed": [],
+      "director_notes_interpreted_as": [
+        "Louder."
+      ],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "round 1 edits the actor's original audio from data/clips/1015_WSI_SAD_XX.mp4"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_16_director/round_1.wav",
+    "duration_sec": 2.04,
+    "target_duration_sec": 2.48,
+    "generated_at": "2026-12-05T21:55:51+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "You're trying to sound cheerful for them.",
+    "prior_instructions": [
+      "The kids are crying in the back and you have to be heard over them."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "We'll stop in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "emotion",
+          "edit_info": "surprised"
+        }
+      ],
+      "unexpressed": [],
+      "director_notes_interpreted_as": [
+        "Louder.",
+        "Raise your pitch."
+      ],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/step-audio-editx/cremad_16_director/round_1.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_16_director/round_2.wav",
+    "duration_sec": 1.8,
+    "target_duration_sec": 2.48,
+    "generated_at": "2026-12-05T21:55:53+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "You're promising your kid in the back seat, but you're not sure it's true.",
+    "prior_instructions": [
+      "The kids are crying in the back and you have to be heard over them.",
+      "You're trying to sound cheerful for them."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "We'll stop in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "clone",
+          "target_text": "We'll stop... in a couple of minutes"
+        }
+      ],
+      "unexpressed": [],
+      "director_notes_interpreted_as": [
+        "Louder.",
+        "Raise your pitch.",
+        "Pause after 'stop'."
+      ],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/step-audio-editx/cremad_16_director/round_2.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_16_director/round_3.wav",
+    "duration_sec": 2.4,
+    "target_duration_sec": 2.48,
+    "generated_at": "2026-12-05T21:55:56+00:00"
+  }
+]

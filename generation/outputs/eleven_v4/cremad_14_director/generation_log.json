@@ -1,0 +1,122 @@
+[
+  {
+    "round": 1,
+    "instruction": "You're furious, but the rest of the team is still sitting right there.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[quietly] I'm on my way to the meeting",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Quieter."
+      ],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_14_director/round_1.wav",
+    "duration_sec": 1.92,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T21:47:24+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "You're halfway out the door when you turn back to glare at them.",
+    "prior_instructions": [
+      "You're furious, but the rest of the team is still sitting right there."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[quietly] I'm on my way... to the meeting",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Quieter.",
+        "Pause after 'way'."
+      ],
+      "pauses_after": [
+        "way"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_14_director/round_1.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_14_director/round_2.wav",
+    "duration_sec": 2.48,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T21:47:25+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "You're the one running this meeting.",
+    "prior_instructions": [
+      "You're furious, but the rest of the team is still sitting right there.",
+      "You're halfway out the door when you turn back to glare at them."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[quietly] [lower, deeper voice] I'm on my way... to the meeting",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "director_notes_interpreted_as": [
+        "Quieter.",
+        "Pause after 'way'.",
+        "Lower your pitch."
+      ],
+      "pauses_after": [
+        "way"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_14_director/round_2.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_14_director/round_3.wav",
+    "duration_sec": 2.64,
+    "target_duration_sec": 2.64,
+    "generated_at": "2026-12-05T21:47:26+00:00"
+  }
+]

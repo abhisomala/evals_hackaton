@@ -1,0 +1,108 @@
+[
+  {
+    "round": 1,
+    "instruction": "A bit louder, please.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] I'm on my way to the meeting",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_15_literal/round_1.wav",
+    "duration_sec": 2.0,
+    "target_duration_sec": 2.51,
+    "generated_at": "2026-12-05T21:47:26+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Raise the pitch slightly.",
+    "prior_instructions": [
+      "A bit louder, please."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [higher pitch] I'm on my way to the meeting",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_15_literal/round_1.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_15_literal/round_2.wav",
+    "duration_sec": 1.84,
+    "target_duration_sec": 2.51,
+    "generated_at": "2026-12-05T21:47:27+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Leave a short gap after 'way'.",
+    "prior_instructions": [
+      "A bit louder, please.",
+      "Raise the pitch slightly."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [higher pitch] I'm on my way... to the meeting",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "way"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "I'm on my way to the meeting",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_15_literal/round_2.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_15_literal/round_3.wav",
+    "duration_sec": 2.56,
+    "target_duration_sec": 2.51,
+    "generated_at": "2026-12-05T21:47:28+00:00"
+  }
+]

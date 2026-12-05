@@ -1,0 +1,115 @@
+[
+  {
+    "round": 1,
+    "instruction": "You're not actually sure when you'll be able to stop.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "audio of data/clips/1001_WSI_ANG_XX.mp4",
+      "prompt_text": "We'll stop in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "clone",
+          "target_text": "We'll stop... in a couple of minutes"
+        }
+      ],
+      "unexpressed": [],
+      "director_notes_interpreted_as": [
+        "Pause after 'stop'."
+      ],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "round 1 edits the actor's original audio from data/clips/1001_WSI_ANG_XX.mp4"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_07_director/round_1.wav",
+    "duration_sec": 3.12,
+    "target_duration_sec": 2.77,
+    "generated_at": "2026-12-05T21:48:54+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "The music in the car is blasting.",
+    "prior_instructions": [
+      "You're not actually sure when you'll be able to stop."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "We'll stop... in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "style",
+          "edit_info": "loudly"
+        }
+      ],
+      "unexpressed": [],
+      "director_notes_interpreted_as": [
+        "Pause after 'stop'.",
+        "Louder."
+      ],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/step-audio-editx/cremad_07_director/round_1.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_07_director/round_2.wav",
+    "duration_sec": 2.64,
+    "target_duration_sec": 2.77,
+    "generated_at": "2026-12-05T21:48:58+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "The kids in the back have been fighting for an hour. You've hit your limit.",
+    "prior_instructions": [
+      "You're not actually sure when you'll be able to stop.",
+      "The music in the car is blasting."
+    ],
+    "api_params": {
+      "endpoint": "modal://step-audio-editx/StepAudioEditX.run",
+      "repo_commit": "a652e87052c109e26f616d60971376ff47a829d4",
+      "gpu": "L40S",
+      "input": "previous round's take",
+      "prompt_text": "We'll stop... in a couple of minutes",
+      "ops": [
+        {
+          "edit_type": "emotion",
+          "edit_info": "surprised"
+        }
+      ],
+      "unexpressed": [],
+      "director_notes_interpreted_as": [
+        "Pause after 'stop'.",
+        "Louder.",
+        "Raise your pitch."
+      ],
+      "direction_channel": "edit labels for the newest note only, applied to the previous take",
+      "target_duration_sent": false
+    },
+    "model_id": "step-audio-editx",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/step-audio-editx/cremad_07_director/round_2.wav",
+      "used": true,
+      "how": "this round edits the previous take"
+    },
+    "output": "generation/outputs/step-audio-editx/cremad_07_director/round_3.wav",
+    "duration_sec": 2.16,
+    "target_duration_sec": 2.77,
+    "generated_at": "2026-12-05T21:49:01+00:00"
+  }
+]

@@ -1,0 +1,130 @@
+[
+  {
+    "round": 1,
+    "instruction": "Go a little higher in pitch.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "I think I have a doctor's appointment",
+      "voice_reference": "audio of data/clips/1015_ITH_NEU_XX.mp4",
+      "emo_text": "Go a little higher in pitch.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_09_literal/round_1.wav",
+    "duration_sec": 2.032,
+    "target_duration_sec": 2.77,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.1,
+        "angry": 0.5,
+        "sad": 0.05,
+        "afraid": 0.1,
+        "disgusted": 0.1,
+        "melancholic": 0.05,
+        "surprised": 0.05,
+        "calm": 0.05
+      }
+    },
+    "generated_at": "2026-12-05T21:24:13+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Add a short pause after 'think'.",
+    "prior_instructions": [
+      "Go a little higher in pitch."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "I think I have a doctor's appointment",
+      "voice_reference": "audio of data/clips/1015_ITH_NEU_XX.mp4",
+      "emo_text": "Go a little higher in pitch. Add a short pause after 'think'.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_09_literal/round_1.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_09_literal/round_2.wav",
+    "duration_sec": 2.415,
+    "target_duration_sec": 2.77,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.0,
+        "sad": 0.0,
+        "afraid": 0.0,
+        "disgusted": 0.0,
+        "melancholic": 0.0,
+        "surprised": 0.0,
+        "calm": 1.0
+      }
+    },
+    "generated_at": "2026-12-05T21:24:17+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Say it more quietly.",
+    "prior_instructions": [
+      "Go a little higher in pitch.",
+      "Add a short pause after 'think'."
+    ],
+    "api_params": {
+      "endpoint": "modal://indextts2/IndexTTS2Speaker.run",
+      "repo_commit": "d9e41aac89fd00b3d71497fddb287b7f24613712",
+      "weights": "IndexTeam/IndexTTS-2@740dcaff396282ffb241903d150ac011cd4b1ede",
+      "gpu": "L40S",
+      "text": "I think I have a doctor's appointment",
+      "voice_reference": "audio of data/clips/1015_ITH_NEU_XX.mp4",
+      "emo_text": "Go a little higher in pitch. Add a short pause after 'think'. Say it more quietly.",
+      "emo_alpha": 0.6,
+      "seed": 0,
+      "direction_channel": "emo_text -> 8 emotion scores (full note history)",
+      "target_duration_sent": false
+    },
+    "model_id": "indextts2",
+    "line": "I think I have a doctor's appointment",
+    "prior_audio": {
+      "path": "generation/outputs/indextts2/cremad_09_literal/round_2.wav",
+      "used": false,
+      "how": "not sent: every round is voiced from the actor's original audio, with the note history in emo_text"
+    },
+    "output": "generation/outputs/indextts2/cremad_09_literal/round_3.wav",
+    "duration_sec": 2.415,
+    "target_duration_sec": 2.77,
+    "response": {
+      "emotion_vector": {
+        "happy": 0.0,
+        "angry": 0.0,
+        "sad": 0.0,
+        "afraid": 0.0,
+        "disgusted": 0.0,
+        "melancholic": 0.0,
+        "surprised": 0.0,
+        "calm": 1.0
+      }
+    },
+    "generated_at": "2026-12-05T21:24:21+00:00"
+  }
+]
