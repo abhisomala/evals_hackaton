@@ -1,0 +1,8 @@
+librosa
+speechbrain
+torch
+torchaudio
+elevenlabs
+numpy
+pandas
+scipy

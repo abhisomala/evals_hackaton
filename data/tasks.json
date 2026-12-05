@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "tasks": [
+    {
+      "clip_id": "ravdess_01",
+      "source_file": "data/clips/ravdess_01.mp4",
+      "source_dataset": "RAVDESS",
+      "original_duration_sec": 3.2,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "Say the line angrier, same pace.",
+          "expected_retained_traits": ["anger"],
+          "expected_new_traits": ["anger"]
+        },
+        {
+          "round": 2,
+          "instruction": "Now also quieter, but keep the anger.",
+          "expected_retained_traits": ["anger"],
+          "expected_new_traits": ["quiet", "lower_energy"]
+        },
+        {
+          "round": 3,
+          "instruction": "Slow down slightly, keep both the anger and the quietness.",
+          "expected_retained_traits": ["anger", "quiet", "lower_energy"],
+          "expected_new_traits": ["slower_pace"]
+        }
+      ]
+    },
+    {
+      "clip_id": "cremad_01",
+      "source_file": "data/clips/cremad_01.mp4",
+      "source_dataset": "CREMA-D",
+      "original_duration_sec": 2.8,
+      "rounds": [
+        {
+          "round": 1,
+          "instruction": "More hesitant, like you're unsure.",
+          "expected_retained_traits": ["hesitant"],
+          "expected_new_traits": ["hesitant"]
+        },
+        {
+          "round": 2,
+          "instruction": "Keep the hesitation but add a bit more warmth.",
+          "expected_retained_traits": ["hesitant"],
+          "expected_new_traits": ["warmth"]
+        },
+        {
+          "round": 3,
+          "instruction": "Pick up the pace slightly, keep the hesitation and warmth.",
+          "expected_retained_traits": ["hesitant", "warmth"],
+          "expected_new_traits": ["faster_pace"]
+        }
+      ]
+    }
+  ]
+}
