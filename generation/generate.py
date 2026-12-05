@@ -40,7 +40,6 @@ GEN_DIR = Path(__file__).resolve().parent
 REPO_ROOT = GEN_DIR.parent
 DEFAULT_TASKS = REPO_ROOT / "data" / "tasks.json"
 DEFAULT_OUTPUT = GEN_DIR / "outputs"
-LINES_FILE = GEN_DIR / "lines.json"
 
 HTTP_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -53,55 +52,13 @@ class PipelineError(RuntimeError):
 
 
 # --------------------------------------------------------------------------------------
-# The spoken line. tasks.json has no transcript field and its schema is frozen, so the line
-# comes from generation/lines.json (clip_id -> text) or is decoded from the dataset filename:
-# both RAVDESS and CREMA-D speak a fixed set of sentences encoded in the filename.
+# The spoken line comes from each task's `script` field in tasks.json (owned by Person A).
 # --------------------------------------------------------------------------------------
-RAVDESS_STATEMENTS = {
-    "01": "Kids are talking by the door.",
-    "02": "Dogs are sitting by the door.",
-}
-CREMAD_SENTENCES = {
-    "IEO": "It's eleven o'clock.",
-    "TIE": "That is exactly what happened.",
-    "IOM": "I'm on my way to the meeting.",
-    "IWW": "I wonder what this is about.",
-    "TAI": "The airplane is almost full.",
-    "MTI": "Maybe tomorrow it will be cold.",
-    "IWL": "I would like a new alarm clock.",
-    "ITH": "I think I have a doctor's appointment.",
-    "DFA": "Don't forget a jacket.",
-    "ITS": "I think I've seen this before.",
-    "TSI": "The surface is slick.",
-    "WSI": "We'll stop in a couple of minutes.",
-}
-RAVDESS_NAME = re.compile(r"\d{2}-\d{2}-\d{2}-\d{2}-(\d{2})-\d{2}-\d{2}")
-CREMAD_NAME = re.compile(r"\d{4}_([A-Z]{3})_[A-Z]{3}_[A-Z]{2}")
-
-
-def load_line_overrides() -> dict[str, str]:
-    if not LINES_FILE.exists():
-        return {}
-    data = json.loads(LINES_FILE.read_text())
-    return {k: v for k, v in data.items() if not k.startswith("_")}
-
-
-def resolve_line(task: dict, overrides: dict[str, str]) -> tuple[str, str]:
-    """Return (line_text, where_it_came_from) for a clip, or raise PipelineError."""
-    clip_id = task["clip_id"]
-    if clip_id in overrides:
-        return overrides[clip_id], "generation/lines.json"
-    stem = Path(task.get("source_file", "")).stem
-    if m := RAVDESS_NAME.fullmatch(stem):
-        if m.group(1) in RAVDESS_STATEMENTS:
-            return RAVDESS_STATEMENTS[m.group(1)], f"RAVDESS filename code {m.group(1)}"
-    if m := CREMAD_NAME.fullmatch(stem):
-        if m.group(1) in CREMAD_SENTENCES:
-            return CREMAD_SENTENCES[m.group(1)], f"CREMA-D filename code {m.group(1)}"
-    raise PipelineError(
-        f"No spoken line for clip '{clip_id}': add it to {LINES_FILE.relative_to(REPO_ROOT)} "
-        f"or use a dataset filename the script can decode (source_file={task.get('source_file')!r})."
-    )
+def task_script(task: dict) -> str:
+    script = task.get("script")
+    if not isinstance(script, str) or not script.strip():
+        raise PipelineError(f"Clip '{task['clip_id']}' has no `script` in tasks.json (the line to speak).")
+    return script.strip()
 
 
 # --------------------------------------------------------------------------------------
@@ -660,12 +617,11 @@ def run_all_tasks(
         raise PipelineError(f"Unknown model_id(s): {unknown_models}. Known: {list(BACKENDS)}")
 
     # Preflight: find every problem before spending a single API call.
-    overrides = load_line_overrides()
     problems: list[str] = []
     lines: dict[str, str] = {}
     for task in tasks:
         try:
-            lines[task["clip_id"]], _ = resolve_line(task, overrides)
+            lines[task["clip_id"]] = task_script(task)
         except PipelineError as exc:
             problems.append(str(exc))
         if len(task["rounds"]) != 3:

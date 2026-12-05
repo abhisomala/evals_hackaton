@@ -7,7 +7,7 @@ Owns everything in this folder. Do not touch /data or /grading. Full spec: [spec
 ```bash
 python generation/generate.py                      # all Tier 1 models, every clip in data/tasks.json
 python generation/generate.py --dry-run            # print exactly what would be sent; no API calls
-python generation/generate.py --models eleven_v3 --clips ravdess_01     # one model, one clip
+python generation/generate.py --models eleven_v3 --clips cremad_01      # one model, one clip
 python generation/generate.py --force              # redo clips that are already complete
 ```
 
@@ -57,9 +57,8 @@ ElevenLabs also can't be told the target duration.
 
 ## The spoken line
 
-`tasks.json` has no transcript field. The script decodes the line from RAVDESS/CREMA-D
-source filenames (both datasets use fixed sentences), or reads it from `lines.json`
-(clip_id → text). `lines.json` currently holds placeholders for the two placeholder clips.
+Read from each task's `script` field in `data/tasks.json`. A clip with a missing or empty
+`script` stops the run during preflight.
 
 ## Known caveats
 

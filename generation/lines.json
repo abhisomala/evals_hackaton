@@ -1,5 +1,0 @@
-{
-  "_comment": "clip_id -> spoken line. Only needed when the line can't be decoded from a RAVDESS/CREMA-D source filename. The two entries below are PLACEHOLDERS for the placeholder clips in data/tasks.json; delete them once Person A's real clips land.",
-  "ravdess_01": "Kids are talking by the door.",
-  "cremad_01": "I wonder what this is about."
-}
