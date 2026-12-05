@@ -25,10 +25,10 @@ logger = logging.getLogger("grading")
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SR = 16000
 
-SYNCNET_DIR = os.environ.get("SYNCNET_DIR", os.path.join(REPO_ROOT, "syncnet_python"))
-SYNCNET_PYTHON = os.environ.get(
-    "SYNCNET_PYTHON", os.path.expanduser("~/miniforge3/envs/syncnet/bin/python")
-)
+SYNCNET_DIR = os.path.abspath(os.environ.get("SYNCNET_DIR", os.path.join(REPO_ROOT, "syncnet_python")))
+SYNCNET_PYTHON = os.path.abspath(os.path.expanduser(
+    os.environ.get("SYNCNET_PYTHON", "~/miniforge3/envs/syncnet/bin/python")
+))
 # run_pipeline.py defaults to --min_track 100 (4 s @ 25 fps), longer than our 2-5 s clips.
 SYNCNET_MIN_TRACK = int(os.environ.get("SYNCNET_MIN_TRACK", "25"))
 SYNCNET_TIMEOUT_SEC = int(os.environ.get("SYNCNET_TIMEOUT_SEC", "1800"))
