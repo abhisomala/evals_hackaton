@@ -45,16 +45,21 @@ A director gives an actor a note between takes: "same line, but angrier." The ac
 
 **Lock.** Lip-sync is scored by muxing the generated audio onto the original video and running SyncNet to get LSE-D (distance, lower is better) and LSE-C (confidence, higher is better), plus a continuous `duration_match` against the original clip length.
 
-**Directability score.** A single headline number, the mean of `retention_score` and a normalized Lock score derived from `lipsync_lse_c`. [exact normalization formula to confirm once PR #7's rescore lands — do not quote a number for this until then]
+**Directability score.** A single headline number, the mean of `retention_score` and a normalized lock score, `lock_norm = clip((LSE-C - 0.82) / (5.04 - 0.82), 0, 1)`. The anchors come from the reference run: 0.82 is silence's raw LSE-C, 5.04 is the average LSE-C of a take matched to its own original soundtrack.
 
 ## 5. Results
 
-[Results table: TODO, pending PR #7's rescore with pause scoring and directability_score. Do not fill with the old pre-rescore numbers.]
+| | Retention | LSE-C | Fits-duration rate | Directability |
+|---|---|---|---|---|
+| Round 1 | 1.00 (baseline) | 3.31 | 40% | 0.789 (lock only) |
+| Round 2 | 0.724 | 3.08 | 35% | 0.622 |
+| Round 3 | 0.788 | 2.63 | 70% | 0.609 |
+| Overall (rounds 2-3) | 0.756 | 3.01 | 48% | 0.616 |
 
 Findings:
-- [finding 1, unchanged]
-- [finding 2, unchanged]
-- [finding 3, unchanged]
+- Retention improves from round 2 to round 3 (0.724 -> 0.788) while lip-sync confidence drops (LSE-C 3.08 -> 2.63): holding onto more compounding notes costs timing fidelity to the original take.
+- `same_words` stays at 0.99-1.00 across all three rounds, so retention drops reflect real acoustic/prosodic misses, not the model rewriting the line.
+- Pause scoring passes 39/39: requested pauses measure 0.21-1.20s of silence, takes with no pause note measure 0.05s or less, a clean separation.
 
 Single-model caveat: results above are `eleven_v3` only; cross-model comparison pending additional runs.
 
