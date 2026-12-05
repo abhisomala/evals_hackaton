@@ -44,9 +44,12 @@ Cite both in the writeup.
   lipsync_lse_c, duration_match, notes
 
 ## Models tested
-At least two ElevenLabs model variants, to satisfy the "results separate models" judging
-criterion: `eleven_v3` (directed audio-tag control) vs `eleven_multilingual_v2` or
-`eleven_turbo_v2_5` (no audio-tag support). Same API/auth, run the full task set through each.
+Anchor: `eleven_v3` (ElevenLabs direct) and `gpt-4o-mini-tts` (OpenAI direct) — both have real
+directed-instruction control, native APIs, build/prove the pipeline on these first.
+Stretch (via Vercel AI Gateway credit, add only if time remains): Fish Audio `s1`, xAI `grok-tts`,
+a Gemini TTS model. Verify the gateway passes through instruction/tag params before trusting a
+stretch model's results — see generation/spec.md for the exact check.
+This satisfies the rubric's "results that separate models" criterion.
 
 ## Stack
 ElevenLabs v3 (generation, directed via audio tags) · SpeechBrain ECAPA-TDNN (retention/identity)

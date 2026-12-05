@@ -35,12 +35,26 @@ Use ElevenLabs eleven_v3's audio tags / voice_settings for directed emotional co
 if the API has a structured control path.
 
 ## Models — test at least two, this is required
-Run the full task set through at least two ElevenLabs model_ids:
-- `eleven_v3` (directed audio-tag control)
-- `eleven_multilingual_v2` or `eleven_turbo_v2_5` (no audio-tag support, weaker instruction-following)
+Anchor set (call native APIs directly, guaranteed instruction support, build/prove on these first):
+- `eleven_v3` (ElevenLabs, directed audio-tag control)
+- `gpt-4o-mini-tts` (OpenAI, directed via its `instructions` param: accent, emotional range,
+  intonation, pace, tone, whispering)
 
-Parameterize model_id as a loop variable, don't hardcode one model. This is required by the
-hackathon rubric's "results that separate models" criterion, not optional polish.
+Stretch set (via Vercel AI Gateway credit, same SDK/auth for all, add only if time remains
+after the anchor set works end to end):
+- `fish-audio/s1` (emotion/tone/sfx markers)
+- `xai/grok-tts` (speech tags)
+- a Gemini TTS model (check exact model id on the AI Gateway models page)
+
+IMPORTANT: before adding any stretch model, test with ONE throwaway call whether the gateway's
+generic generateSpeech() actually passes through vendor-specific instruction/tag parameters, or
+silently strips them to plain text+voice. If it strips them, that model loses its directed-control
+capability and is not a fair comparison — flag this to the team immediately rather than silently
+including a crippled model in results.
+
+Parameterize model_id (and which API/gateway each one calls) as a loop/config, don't hardcode one
+model. This is required by the hackathon rubric's "results that separate models" criterion, not
+optional polish.
 
 ## Output contract — exact, do not deviate
 - `generation/outputs/<model_id>/<clip_id>/round_<n>.wav` for n in 1,2,3
