@@ -109,8 +109,8 @@ def main():
                     r[0]["retained_acoustic"] == 1.0 and r[1]["retained_acoustic"] == 0.0))
     case("pause_after_<word> when the word is not spoken",
          lambda: ret(base, 2, [], ["pause_after_banana", "louder"], [base], pause_baseline_wav=base),
-         "note says not scored; pause not counted",
-         lambda r: (r["notes"][0], "not scored" in r["notes"][0]))
+         "new_trait=0 (pause fails, louder fails)",
+         lambda r: (f"new_trait={r['new_trait']} | {r['notes'][0]}", r["new_trait"] == 0.0))
     case("directability_score",
          lambda: [score.directability(0.6, c) for c in (0.5, score.LOCK_LSE_C_FLOOR, 2.9275, 9.0)],
          "[0.3, 0.3, 0.55, 0.8] (lock_norm 0, 0, 0.5, 1)",

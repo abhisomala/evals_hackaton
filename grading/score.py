@@ -326,7 +326,10 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
         word = PAUSE_TRAIT.fullmatch(trait).group(1)
         cur = pause_after(wav_path, word)
         if math.isnan(cur):
-            result["notes"].append(f"{trait}: not scored ('{word}' not heard or last word)")
+            # No pause can follow a word that was not spoken: fail it rather than drop it,
+            # or omitting the word would outrank saying it without the pause.
+            pause_pass[trait] = False
+            result["notes"].append(f"{trait}: fail ('{word}' not heard or is the last word)")
             continue
         base = pause_after(pause_baseline_wav, word) if pause_baseline_wav else math.nan
         base_txt = "baseline 0 (no pause-free round 1)" if math.isnan(base) else f"baseline {base:.2f}s"

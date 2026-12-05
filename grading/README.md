@@ -101,8 +101,8 @@ Whisper model: `WHISPER_MODEL` (default `base.en`). `make_placeholders.py` also 
   change of 0 is undefined. 0.15 s is three times the noise floor: with no pause requested, the
   measure is at most 0.05 s on all 20 real CREMA-D recordings and on every `eleven_v3` take
   without a pause note. Requested pauses in `eleven_v3` measure 0.21-1.20 s.
-- If `<word>` is not in the transcript (or is the last word) the tag is not scored and notes say
-  so; the missing word is already penalised by `same_words`.
+- If `<word>` is not in the transcript (or is the last word) the pause check fails and notes
+  say so: no pause can follow a word that was not spoken.
 
 ## Reference run on the real clips (no TTS output needed)
 `python grading/make_reference.py` builds three stand-in "models" from the 20 real CREMA-D
