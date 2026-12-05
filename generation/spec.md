@@ -38,7 +38,8 @@ if the API has a structured control path.
 Tier 1 — build and prove the pipeline on these first, native APIs, all directly instructable:
 - `eleven_v3` (ElevenLabs, inline audio tags + voice_settings)
 - `gpt-4o-mini-tts` (OpenAI, `instructions` param: accent, emotion, pace, tone)
-- Hume Octave (plain-English acting/performance direction — closest fit to literal ADR notes)
+- ~~Hume Octave~~ — dropped 2026-12-05: no Hume credits. Tier 1 is now the two models above,
+  which still meets the "at least 2 model_ids" criterion.
 
 Tier 2 — add only once Tier 1 runs clean end to end, same effort level as Tier 1:
 - Google Gemini TTS (style prompts in plain English; direct API or via Vercel AI Gateway, either is fine)
