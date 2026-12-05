@@ -6,7 +6,7 @@ Speech is synthesized locally with espeak-ng (`apt-get install espeak-ng`) from 
 `script`, with the round's trait tags realized as: lower/higher_pitch -> espeak pitch 25/75,
 louder/quieter -> gain x2.5/x0.4, pause_after_<word> -> 300 ms break after <word>.
 
-  placeholder/clips/<clip_id>.mp4          SyncNet's example.avi trimmed to original_duration_sec
+  placeholder/clips/<source_file name>         SyncNet's example.avi trimmed to original_duration_sec
   placeholder/outputs/obedient/...         every trait so far (retained + new), stretched to fit
   placeholder/outputs/forgetful/...        only the round's NEW traits (drops retained ones), fits
   placeholder/outputs/wrong_words/...      every trait so far, but a different CREMA-D sentence
@@ -77,7 +77,7 @@ def main():
         clip_id, dur = task["clip_id"], float(task["original_duration_sec"])
         script = task.get("script") or task.get("line_text")
         ffmpeg("-i", SOURCE_VIDEO, "-t", f"{dur:.3f}", "-c:v", "libx264", "-c:a", "aac",
-               os.path.join(clips_dir, f"{clip_id}.mp4"))
+               os.path.join(clips_dir, os.path.basename(task.get("source_file") or f"{clip_id}.mp4")))
         for rnd in task["rounds"]:
             n = rnd["round"]
             so_far = rnd["expected_retained_traits"] + rnd["expected_new_traits"]

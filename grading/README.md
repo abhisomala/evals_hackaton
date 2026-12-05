@@ -31,6 +31,10 @@ python grading/score.py --outputs-dir grading/placeholder/outputs \
     --clips-dir grading/placeholder/clips --results grading/placeholder/results.csv
 ```
 Every folder in `generation/outputs/` is treated as a model_id (override with `--models`).
+The original video is each task's `source_file` from tasks.json (e.g.
+`data/clips/1052_IOM_SAD_XX.mp4`); `--clips-dir` looks the same file name up elsewhere.
+Besides `results.csv`, the run writes `summary.csv` next to it: per-model means, one row
+per round plus `all` (Retention `all` excludes the round-1 baseline).
 The script exits non-zero and lists every missing wav/mp4 before scoring anything.
 
 Requirements: `pip install -r requirements.txt -r grading/requirements.txt` (Whisper + jiwer),
@@ -62,3 +66,27 @@ Whisper model: `WHISPER_MODEL` (default `base.en`). `make_placeholders.py` also 
   `activesd.pckl` exactly as `SyncNetInstance.evaluate` does (lower D / higher C = better sync).
   AV offset (frames) goes in notes.
 - **duration_match**: `abs(wav_duration - original_duration_sec)` in seconds (0 = perfect).
+
+## Reference run on the real clips (no TTS output needed)
+`python grading/make_reference.py` builds three stand-in "models" from the 20 real CREMA-D
+clips; scoring them gives the ceiling and floor to read real model scores against
+(`reference/results.csv`, `reference/summary.csv`, 180 rows):
+
+| stand-in | LSE-D (lower = better) | LSE-C (higher = better) | duration_match | same_words | fits (<= 0.25 s) |
+|---|---|---|---|---|---|
+| `original_audio` (the clip's own sound) | 8.56 (6.8-10.3) | 5.04 (2.9-7.7) | 0.01 s | 0.993 | 100% |
+| `other_actor` (same line, another actor, untouched) | 11.60 (9.7-14.8) | 2.94 (1.4-5.8) | 0.36 s | 1.000 | 45% |
+| `silence` | 12.77 (11.0-15.5) | 0.82 (0.2-1.5) | 0.00 s | 0.000 | 100% |
+
+What this showed:
+- SyncNet found exactly one face track on all 20 real clips with `--min_track 25` and the stock
+  `min_face_size`; no threshold was changed. (Clips are 29.97 fps, 71-99 frames; SyncNet resamples to 25 fps.)
+- Even the true soundtrack only reaches LSE-D ~8.6 / LSE-C ~5.0 on this footage, and a correct
+  but unsynced human dub is close to silence on LSE-D (11.6 vs 12.8). Expect real TTS takes
+  near 11-13; LSE-C (2.9 vs 0.8) separates "speech that roughly fits" from "nothing" better.
+- `av_offset` is +-0-1 frames for the true audio and anywhere in +-15 for the other two, so it is
+  only meaningful when LSE-C is high.
+- Whisper `base.en` got 19/20 real recordings exactly; on cremad_16 it dropped the leading
+  "We'll" (WER 0.143). Contractions are not expanded, so a take saying "We will" would cost WER.
+- 0.25 s duration tolerance: natural human re-readings of the same line miss it 55% of the time.
+- Trait checks are not meaningful here (all three rounds are the same audio).
