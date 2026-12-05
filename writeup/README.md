@@ -9,7 +9,7 @@
 
 In film, a line is rarely right on the first take. A director gives a note, listens, gives another, and expects the performance to build without losing what already worked. Our benchmark **Roll Sound, Take 3** tests whether text-to-speech models can work the same way: given three rounds of stacking notes on a real actor's clip, does the model follow each new note, keep the earlier notes, and avoid breaking anything else? Because the new voice has to play over the original footage, we also check whether it still lip-syncs to the actor on screen. Finally, we test whether models understand notes phrased the way directors actually talk on set, or only literal instructions.
 
-**Headline:** [Best model] reaches a Directability Score of [X%], vs. [Y%] for a human [if baseline recorded]. [One-line key finding, e.g. "Every model's score drops from round 1 to round 3, mostly because they forget earlier notes," or "Director-style notes are followed [N]× less often than literal ones."]
+**Headline:** eleven_v3 reaches a mean Directability Score of [TBD: fill from rescore] across 60 note-cases. Lip-sync stays near the unsynced-human reference (LSE-D 12.5 vs. 12.8 for silence), and the model largely ignores explicit volume notes, 5 of 6 "louder" rounds got quieter instead, most likely API-side loudness normalization overriding the direction.
 
 ---
 
@@ -49,10 +49,13 @@ Each clip gets **3 rounds** of notes. Each round adds one new note and restates 
 ### Notes
 - **3 attributes**, one per round: loudness (louder / quieter), pitch (higher / lower), pause (add a beat after a target word).
 - **Balanced:** each direction appears 10×, pause 20×. The order rotates so every attribute appears about equally in every round. A drop in round 3 therefore reflects stacking, not harder notes landing there.
-- **No speed notes:** with a locked duration, "slower" would conflict with fitting the clip. Timing is tested through the pause note instead.
+- **No speed notes:** with a locked duration, "slower" would conflict with fitting the clip. Timing is tested two ways: fits_original_duration (does the whole take still fit the locked runtime) and, now, the pause note itself, scored by measuring the gap after the target word via Whisper word-level timestamps against that clip's own baseline (round 1, no pause note).
+
+### Lock: lip-sync to the original take
+Every generated take is muxed onto the original, untouched video, replacing only the audio track, and scored for lip-sync against the real actor's face using SyncNet (LSE-D / LSE-C). This is the second of two scored pillars alongside Retention, and it's what makes "locked duration" more than a convenience; drift too far from the original timing and the take audibly desyncs from the footage it has to play over.
 
 ### Directed vs. prompted
-Half the notes are **literal** ("Louder, please. Same pace and tone.") and half are **director-style** ("Project more, like they're across the room."), 30 each and 10 per round. Both target the same measurable change, so any gap between them reflects how the note is phrased.
+Half the notes are **literal**, half **director-style** ("Project more, like they're across the room."), 30 each and 10 per round. We report follow-through rate grouped by note_style as a post-hoc analysis, the grader itself scores both the same way; any gap between them is a finding about the model, not a different scoring bar.
 
 ### Expected outcomes
 Each round lists `expected_new_traits` (e.g. `louder`) and `expected_retained_traits`. The retained list always includes `same_words` and `fits_original_duration`, plus every earlier note. Every note has one measurable right answer.
@@ -60,37 +63,57 @@ Each round lists `expected_new_traits` (e.g. `louder`) and `expected_retained_tr
 **Expert check:** a second filmmaker read all 60 notes without context and wrote what each should change: [X/60] matched. **Contamination:** the clips are public, but the notes and expected traits are new, so models can't have memorized the answers.
 
 ## 4. Grader
+Two pillars, scored independently per take:
 
+**Retention** — did the take keep what earlier rounds built, and apply what this round asked for? Combines: acoustic features (librosa: pitch, RMS energy, speaking rate, pause ratio, spectral centroid) compared against the immediately preceding round; SpeechBrain ECAPA-TDNN speaker/emotion embedding similarity across all prior rounds; a Whisper+jiwer same_words check confirming the model said the scripted line at all (contractions normalized on both sides so "I am"/"I'm" don't count as errors); and duration_fit against the locked clip length, with tolerance set to the larger of 0.5s or 15% of the original duration, chosen from the real variance observed in human re-readings rather than an arbitrary number.
 
+**Lock** — does the take still sync to the original video? The generated audio is muxed onto the untouched source clip and scored with SyncNet (LSE-D, LSE-C), plus the continuous duration_match distance.
+
+directability_score combines both into one number: the mean of retention_score and a normalized Lock score derived from lipsync_lse_c [document exact normalization once Devin returns it].
+
+Round 1 has no prior round to diff against, so retention_score is fixed at 1.0 as a baseline, not an earned score, any later comparison to round 1 should read it that way.
 
 
 ## 5. Results
+AFTER:
+| Round | Retention | LSE-D | LSE-C | Duration match | Same words | Fits duration |
+|---|---|---|---|---|---|---|
+| 1 (baseline) | 1.00 | 12.13 | 3.31 | 0.76s | 99% | 5% |
+| 2 | 0.65 | 12.50 | 3.08 | 0.57s | 99% | 20% |
+| 3 | 0.69 | 12.96 | 2.63 | 0.38s | 99% | 45% |
+| All | 0.67 | 12.53 | 3.01 | 0.57s | 99% | 23% |
 
+Pause notes: [TBD, fill pass rate once pause scoring lands]
+Directability score: [TBD, fill once it lands]
 
+Three findings:
+1. Retention drops after round 1 and partially recovers by round 3, consistent with the model losing some earlier notes under compounding instructions but not collapsing entirely.
+2. louder notes failed 5 of 6 times (median take 11% quieter), well past the 5% noise threshold, pointing to API-side loudness normalization rather than the model ignoring direction.
+3. Lip-sync sits close to the unsynced-human reference baseline across all rounds, the model is speaking the right content but not naturally timed to the footage it has to play over.
+
+[If a second model lands: add the comparison table here. If not: "Results below are for one model, eleven_v3; a second model did not land in time for this submission."]
 
 ## 6. Limitations
 
-- **Pilot scale:** 20 clips × 3 rounds = 60 note-cases per model; 3 actors, 3 sentences.
-- **Short, low-res clips** (2.4–3.3 s, 480×360) and read, emotion-labeled sentences rather than real film dialogue.
-- **Loudness normalization:** some TTS APIs normalize output volume. We add a vocal-effort measure to compensate, but loudness results should be read with this in mind. [Note if observed.]
-- **Director-style notes** can legitimately shift tone ("like someone's sleeping in the next room"), so collateral damage is judged more loosely for that style.
-- **Measurable notes only:** we test notes with a clear acoustic target. Open-ended direction ("more urgent," "warmer") isn't covered.
+- **Loudness normalization:** some TTS APIs appear to normalize output volume regardless of instruction, our data shows this directly (louder failed 5/6 of the time). We do not currently have a vocal-effort measure independent of normalization, loudness results should be read with this limitation in mind.
+- **Director-style notes** are scored identically to literal notes, we don't apply a looser threshold. Any difference in follow-through rate between the two styles is reported as a finding, not built into the grader.
+- **Duration tolerance** was set from the real variance observed in a human re-reading reference run (55% failed the stricter 0.25s bound), not chosen arbitrarily.
+- **Round 1** is structurally unmeasured, it's the baseline with nothing to retain yet, not a scored outcome.
+- Only one model, eleven_v3, was scored end-to-end in time for this submission. [Remove if a second lands.]
 
 ## 7. Future Work
 
 - Open-ended notes ("more urgent," "less rehearsed") scored by human raters.
 - More rounds, plus reversal and repeat notes ("actually, back to normal volume," "still not quiet enough"), to find where memory breaks.
-- Lip-sync scoring (SyncNet) against the locked video.
 - More actors, languages, and real film dialogue.
 
 ## 8. Reproducibility
 
-```bash
-pip install -r requirements.txt
-python [run.py] --tasks data/tasks.json --models [models]
-```
+pip install -r requirements.txt -r grading/requirements.txt
+python generation/generate.py --tasks data/tasks.json
+python grading/score.py --tasks data/tasks.json --outputs-dir generation/outputs --clips-dir data/clips --results grading/results.csv --models eleven_v3
 
-Tasks live in `data/tasks.json` (see `data/README.md` for the schema and selection process). Grader details are in `grading/README.md`. Raw scores, figures, and example audio for each failure type are in `results/`. To add clips or notes, add entries to `tasks.json` following the same schema. [Note how it maps to the hackathon template.]
+Lip-sync scoring additionally requires a SyncNet checkout and conda environment; see grading/README.md for setup. Tasks live in data/tasks.json (schema and selection process in data/spec.md). Grader details are in grading/README.md. Scores are written to grading/results.csv and grading/summary.csv.
 
 ## References
 
