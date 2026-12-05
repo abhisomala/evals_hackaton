@@ -18,10 +18,11 @@ One voice per model is used for every clip and round.
 
 Before any API call the script checks that every clip has a spoken line, every ElevenLabs
 note maps to a control, and every selected model has a key. On rerun, a clip is skipped
-only if its log was made from the same notes, line and target duration as the current
-`tasks.json`; otherwise it is regenerated. Takes are built in `outputs/.staging/` and only
-replace a clip's existing takes once every round succeeds, so a failed run (even with
-`--force`) never destroys a complete set. A failing clip is reported at the end without
+only if its log shows the same notes, line and target duration as the current `tasks.json`
+and the exact requests that would be sent now; a changed voice, note mapping or request
+setting regenerates it. Takes are built in `outputs/.staging/` and swapped in as a whole
+folder once every round succeeds, so a failed or interrupted run (even with `--force`)
+never destroys a complete set or leaves old and new takes mixed. A failing clip is reported at the end without
 stopping the other models. Requests are retried only when they never reached the server
 (connection errors) or got 429/5xx, so a take isn't billed twice.
 
@@ -54,12 +55,16 @@ in `generate.py`, applied in order:
   recommend descriptive tags). Volume → `[projecting loudly]` / `[quietly]`.
 - "Pause after 'way'" / "hold after 'think'" → `...` inserted after that word in the line
   (logged as `api_params.pauses_after`). Preflight checks the word is in the clip's script.
-- A negated mention ("less angry", "don't shout") removes that tag, pause or pace change.
+- A negated mention ("less angry", "don't shout", "don't slow down") removes that tag or
+  pause, or cancels only that pace change. A word that is part of an instruction ("drop" in
+  "drop the pitch") never counts as negation.
 - A later tag replaces earlier ones it contradicts (`TAG_CONFLICTS`, e.g. "quieter" then
   "louder"); dropped tags are logged in `api_params.tags_dropped_by_later_notes`.
 - "Same volume and pace" / "still finish on time" ask for no change and add nothing.
 
-A note matching no lexicon stops the run, so extend them if new kinds of note land.
+A note matching no lexicon, or one that only cancels something no earlier note asked for
+("less loud" as the first note), stops the run, so extend the lexicons if new kinds of
+note land.
 ElevenLabs also can't be told the target duration.
 
 ## The spoken line

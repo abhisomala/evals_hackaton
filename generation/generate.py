@@ -25,6 +25,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import wave
@@ -139,7 +140,7 @@ _CONFLICT_GROUPS = [
     ({"quietly", "whispers"}, {"shouting", "projecting loudly"}),
     ({"higher pitch"}, {"lower, deeper voice"}),
     ({"happy"}, {"sad"}),
-    ({"calm"}, {"nervous", "excited", "fearful"}),
+    ({"calm"}, {"angry", "nervous", "excited", "fearful"}),
 ]
 TAG_CONFLICTS: dict[str, set[str]] = {}
 for _a, _b in _CONFLICT_GROUPS:
@@ -149,7 +150,9 @@ for _a, _b in _CONFLICT_GROUPS:
         TAG_CONFLICTS.setdefault(_t, set()).update(_a)
 
 # Words that flip the meaning of a trait mentioned right after them in the same clause.
-# Counted, so a double negative ("don't lose the anger") reads as keeping it.
+# Counted, so a double negative ("don't lose the anger") reads as keeping it. A word that is
+# itself part of a matched instruction doesn't count: in "Drop the pitch deeper", "drop"
+# belongs to "drop the pitch", so it doesn't cancel "deeper".
 NEGATORS = {
     "not", "no", "never", "don't", "dont", "doesn't", "isn't", "less", "without",
     "stop", "lose", "drop", "fewer",
@@ -158,7 +161,12 @@ NEGATION_WINDOW = 4  # words before the trait that are checked
 _CLAUSE_SPLIT = re.compile(r"[,.;:!?]|\bbut\b|\band\b", re.I)
 
 # "Add a short pause after 'way'", "Hold for a moment after 'think'", "Keep the pause after 'stop'".
-PAUSE_PATTERN = re.compile(r"\b(pause|hold)\b[^']*?\bafter '([^']+)'", re.I)
+# The quoted word may contain an apostrophe ("after 'doctor's'"); curly quotes are accepted.
+PAUSE_PATTERN = re.compile(
+    r"\b(pause|hold)\b[^'\u2018\u2019\"\u201c\u201d]*?\bafter\s+['\u2018\"\u201c]"
+    r"((?:[^'\u2019\"\u201d]|['\u2019](?=\w))+)['\u2019\"\u201d]",
+    re.I,
+)
 PAUSE_MARK = "..."
 
 # Notes (or parts of notes) that ask for no change; matched so preflight doesn't flag them.
@@ -177,83 +185,126 @@ def _clause_spans(note: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _negated(clause: str, start: int) -> bool:
-    words = re.findall(r"[a-z']+", clause[:start].lower())[-NEGATION_WINDOW:]
+def _negated(clause: str, start: int, covered: list[tuple[int, int]] = ()) -> bool:
+    """Odd number of NEGATORS in the few words before `start`, ignoring `covered` spans."""
+    prefix = list(clause[:start])
+    for a, b in covered:
+        for i in range(a, min(b, start)):
+            prefix[i] = " "
+    words = re.findall(r"[a-z'\u2019]+", "".join(prefix).lower().replace("\u2019", "'"))[-NEGATION_WINDOW:]
     return sum(w in NEGATORS for w in words) % 2 == 1
 
 
 def note_to_actions(note: str) -> list[tuple[str, str, Any]]:
     """Ordered actions for one note.
 
-    ("add"|"remove", "tag", name), ("set", "speed", value|None), ("add"|"remove", "pause", word)
-    or ("none", "neutral", None) for a part that asks for no change.
+    ("add"|"remove", "tag", name), ("set"|"unset", "speed", value), ("add"|"remove", "pause",
+    word), or ("none", "neutral", None) for a part that asks for no change. "unset" speed
+    cancels only that pace ("don't slow down" undoes a slow-down, not an earlier speed-up).
     """
-    found: list[tuple[int, tuple[str, str, Any]]] = []
     # Pauses first, on the whole note: the quoted word must not be split into clauses.
-    for m in PAUSE_PATTERN.finditer(note):
-        clause_start = max((b.end() for b in _CLAUSE_SPLIT.finditer(note, 0, m.start())), default=0)
-        op = "remove" if _negated(note[clause_start:], m.start() - clause_start) else "add"
-        found.append((m.start(), (op, "pause", m.group(2))))
+    pause_matches = list(PAUSE_PATTERN.finditer(note))
+    # Collect every match per clause first, so negation can ignore words that belong to a match.
+    raw: list[tuple[int, int, int, str, Any]] = []  # (note_pos, clause_start, clause_end, kind, payload)
     for start, end in _clause_spans(note):
         clause = note[start:end]
         for pattern, tag in ELEVENLABS_TAG_LEXICON:
-            for m in pattern.finditer(clause):
-                op = "remove" if _negated(clause, m.start()) else "add"
-                found.append((start + m.start(), (op, "tag", tag)))
+            raw += [(start + m.start(), start, start + m.end(), "tag", tag) for m in pattern.finditer(clause)]
         for pattern, speed in ELEVENLABS_PACE_LEXICON:
-            for m in pattern.finditer(clause):
-                value = None if _negated(clause, m.start()) else speed  # None = back to normal pace
-                found.append((start + m.start(), ("set", "speed", value)))
+            raw += [(start + m.start(), start, start + m.end(), "speed", speed) for m in pattern.finditer(clause)]
         for pattern in NEUTRAL_PATTERNS:
-            for m in pattern.finditer(clause):
-                found.append((start + m.start(), ("none", "neutral", None)))
+            raw += [(start + m.start(), start, start + m.end(), "neutral", None) for m in pattern.finditer(clause)]
+    covered = [(pos, end) for pos, _, end, _, _ in raw] + [m.span() for m in pause_matches]
+
+    def clause_start_of(pos: int) -> int:
+        return max((b.end() for b in _CLAUSE_SPLIT.finditer(note, 0, pos)), default=0)
+
+    def negated(pos: int) -> bool:
+        cs = clause_start_of(pos)
+        local = [(a - cs, b - cs) for a, b in covered if b > cs and a < pos]
+        return _negated(note[cs:], pos - cs, local)
+
+    found: list[tuple[int, tuple[str, str, Any]]] = []
+    for m in pause_matches:
+        found.append((m.start(), ("remove" if negated(m.start()) else "add", "pause", m.group(2))))
+    for pos, _, _, kind, payload in raw:
+        if kind == "neutral":
+            found.append((pos, ("none", "neutral", None)))
+        elif kind == "tag":
+            found.append((pos, ("remove" if negated(pos) else "add", "tag", payload)))
+        else:
+            found.append((pos, ("unset" if negated(pos) else "set", "speed", payload)))
     return [action for _, action in sorted(found, key=lambda x: x[0])]
 
 
 def insert_pauses(line: str, words: list[str]) -> str:
     """Put PAUSE_MARK after the first occurrence of each word (keeping its punctuation)."""
     for word in words:
-        m = re.search(rf"(?<![\w']){re.escape(word)}(?![\w'])[,;:]?", line, re.I)
+        # A straight or curly apostrophe in the word matches either one in the line.
+        body = re.escape(word.replace("\u2019", "'")).replace("'", "['\u2019]")
+        m = re.search(rf"(?<![\w'\u2019]){body}(?![\w'\u2019])[,;:]?", line, re.I)
         if not m:
             raise PipelineError(f"pause word {word!r} is not in the line {line!r}")
         line = line[: m.end()] + PAUSE_MARK + line[m.end():]
     return line
 
 
-def notes_to_controls(notes: list[str]) -> tuple[list[str], float | None, list[str], list[str]]:
-    """Apply every note in order.
-
-    Returns (tags, speed or None, tags that were dropped, words to pause after).
-    """
-    tags: list[str] = []
+@dataclass
+class ElevenControls:
+    tags: list[str] = field(default_factory=list)
     speed: float | None = None
-    dropped: list[str] = []
-    pauses: list[str] = []
+    dropped: list[str] = field(default_factory=list)  # tags removed by later notes
+    pauses: list[str] = field(default_factory=list)  # words to pause after
 
-    def drop(tag: str) -> None:
-        if tag in tags:
-            tags.remove(tag)
-            dropped.append(tag)
+    def apply(self, note: str) -> bool:
+        """Apply one note. Returns False if it did nothing at all.
 
-    for note in notes:
+        A note "does something" if it adds or restates a tag, pause or pace, removes something
+        that was there, or is explicitly neutral ("same volume and pace"). A note that only
+        cancels things never asked for ("less loud" as the first note) does nothing.
+        """
+        effective = False
         for op, kind, value in note_to_actions(note):
             if kind == "neutral":
-                continue
-            if kind == "speed":
-                speed = value
+                effective = True
+            elif kind == "speed":
+                if op == "set":
+                    self.speed, effective = value, True
+                elif self.speed == value:  # "don't slow down" cancels only a slow-down
+                    self.speed, effective = None, True
             elif kind == "pause":
-                if op == "add" and value.lower() not in [w.lower() for w in pauses]:
-                    pauses.append(value)
-                elif op == "remove":
-                    pauses = [w for w in pauses if w.lower() != value.lower()]
+                present = [w for w in self.pauses if w.lower() == value.lower()]
+                if op == "add":
+                    if not present:
+                        self.pauses.append(value)
+                    effective = True
+                elif present:
+                    self.pauses = [w for w in self.pauses if w.lower() != value.lower()]
+                    effective = True
             elif op == "remove":
-                drop(value)
+                effective |= self._drop(value)
             else:
                 for other in TAG_CONFLICTS.get(value, ()):
-                    drop(other)
-                if value not in tags:
-                    tags.append(value)
-    return tags, speed, dropped, pauses
+                    self._drop(other)
+                if value not in self.tags:
+                    self.tags.append(value)
+                effective = True
+        return effective
+
+    def _drop(self, tag: str) -> bool:
+        if tag not in self.tags:
+            return False
+        self.tags.remove(tag)
+        self.dropped.append(tag)
+        return True
+
+
+def notes_to_controls(notes: list[str]) -> ElevenControls:
+    """Apply every note in order."""
+    controls = ElevenControls()
+    for note in notes:
+        controls.apply(note)
+    return controls
 
 
 # --------------------------------------------------------------------------------------
@@ -399,26 +450,34 @@ class ElevenLabsV3(Backend):
     def preflight(self, tasks: list[dict]) -> list[str]:
         problems = []
         for task in tasks:
+            controls = ElevenControls()
             for rnd in task["rounds"]:
-                for word in [v for _, kind, v in note_to_actions(rnd["instruction"]) if kind == "pause"]:
+                where = f"eleven_v3: {task['clip_id']} round {rnd['round']}"
+                note = rnd["instruction"]
+                for word in [v for _, kind, v in note_to_actions(note) if kind == "pause"]:
                     try:
                         insert_pauses(task.get("script") or "", [word])
                     except PipelineError as exc:
-                        problems.append(f"eleven_v3: {task['clip_id']} round {rnd['round']}: {exc}")
-                if not note_to_actions(rnd["instruction"]):
+                        problems.append(f"{where}: {exc}")
+                if not note_to_actions(note):
                     problems.append(
-                        f"eleven_v3: note for {task['clip_id']} round {rnd['round']} maps to no audio tag "
-                        f"or pace: {rnd['instruction']!r}. Add a pattern to ELEVENLABS_TAG_LEXICON "
-                        "or ELEVENLABS_PACE_LEXICON."
+                        f"{where}: note maps to no audio tag, pace or pause: {note!r}. "
+                        "Add a pattern to ELEVENLABS_TAG_LEXICON or ELEVENLABS_PACE_LEXICON."
+                    )
+                elif not controls.apply(note):
+                    problems.append(
+                        f"{where}: note only cancels something no earlier note asked for, so "
+                        f"ElevenLabs would get no direction from it: {note!r}."
                     )
         return problems
 
     def build(self, req: RoundRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-        tags, speed, dropped, pauses = notes_to_controls(req.prior_instructions + [req.instruction])
+        c = notes_to_controls(req.prior_instructions + [req.instruction])
+        tags, dropped, pauses = c.tags, c.dropped, c.pauses
         text = " ".join([f"[{t}]" for t in tags] + [insert_pauses(req.line, pauses)])
         voice_settings: dict[str, Any] = {"stability": self.stability}
-        if speed is not None:
-            voice_settings["speed"] = speed
+        if c.speed is not None:
+            voice_settings["speed"] = c.speed
         voice_id = os.environ.get("ELEVENLABS_VOICE_ID", self.default_voice_id)
         api_params = {
             "endpoint": self.url.format(voice_id=voice_id),
@@ -568,12 +627,27 @@ def generate_round(
     return str(wav_path), entry, result.state
 
 
-def existing_clip_status(clip_dir: Path, task: dict, line: str) -> str:
-    """'missing', 'complete', or why the existing takes no longer match tasks.json.
+def planned_api_params(backend: Backend, task: dict, line: str) -> list[dict[str, Any]]:
+    """The api_params each round would send right now, JSON-normalised for comparison."""
+    params, prior = [], []
+    for rnd in task["rounds"]:
+        req = RoundRequest(
+            clip_id=task["clip_id"], round_num=rnd["round"], line=line, instruction=rnd["instruction"],
+            prior_instructions=list(prior), prior_audio_path=None,
+            target_duration_sec=task.get("original_duration_sec"),
+        )
+        params.append(json.loads(json.dumps(backend.build(req)[0])))
+        prior.append(rnd["instruction"])
+    return params
 
-    A clip counts as complete only if its log was made from the same notes, line and target
-    duration as the current tasks.json: when Person A replaces placeholder notes under the
-    same clip_id, the old takes must be regenerated, not scored.
+
+def existing_clip_status(backend: Backend, clip_dir: Path, task: dict, line: str) -> str:
+    """'missing', 'complete', or why the existing takes no longer match what would be sent.
+
+    A clip counts as complete only if its log shows the same notes, line and target duration
+    as tasks.json AND the exact requests that would be sent now. So replacing notes under the
+    same clip_id, changing a voice (ELEVENLABS_VOICE_ID / OPENAI_TTS_VOICE), editing the note
+    mapping or any request setting all regenerate the clip instead of mixing old and new takes.
     """
     log_path = clip_dir / "generation_log.json"
     if not log_path.exists():
@@ -581,6 +655,7 @@ def existing_clip_status(clip_dir: Path, task: dict, line: str) -> str:
     try:
         log = json.loads(log_path.read_text())
         logged = [(e["round"], e["instruction"], e["line"], e.get("target_duration_sec")) for e in log]
+        logged_params = [e["api_params"] for e in log]
     except (ValueError, KeyError, TypeError):
         return "unreadable log"
     wanted = [
@@ -588,6 +663,8 @@ def existing_clip_status(clip_dir: Path, task: dict, line: str) -> str:
     ]
     if logged != wanted:
         return "notes, line or target duration changed since these takes were made"
+    if logged_params != planned_api_params(backend, task, line):
+        return "request settings changed (voice, note mapping or model parameters)"
     if not all((clip_dir / f"round_{r['round']}.wav").exists() for r in task["rounds"]):
         return "a round's wav is missing"
     return "complete"
@@ -598,16 +675,36 @@ def staging_dir(output_dir: Path, model_id: str, clip_id: str) -> Path:
     return output_dir / ".staging" / model_id / clip_id
 
 
-def publish_clip(staged: Path, clip_dir: Path, n_rounds: int) -> None:
-    """Move a fully generated clip from staging into place, replacing any older takes."""
-    clip_dir.mkdir(parents=True, exist_ok=True)
-    for n in range(1, n_rounds + 1):
-        (staged / f"round_{n}.wav").replace(clip_dir / f"round_{n}.wav")
-    for extra in clip_dir.glob("round_*.wav"):  # stale higher rounds from an older, longer task
-        if extra.stem.removeprefix("round_") not in {str(n) for n in range(1, n_rounds + 1)}:
-            extra.unlink()
-    (staged / "generation_log.json").replace(clip_dir / "generation_log.json")  # last: marks complete
-    staged.rmdir()
+def backup_dir(output_dir: Path, model_id: str, clip_id: str) -> Path:
+    return output_dir / ".staging" / model_id / f"{clip_id}.previous"
+
+
+def recover_interrupted_publish(output_dir: Path, model_id: str, clip_id: str) -> None:
+    """Undo a publish that was interrupted between its two renames (see publish_clip)."""
+    clip_dir = output_dir / model_id / clip_id
+    backup = backup_dir(output_dir, model_id, clip_id)
+    if backup.exists():
+        if clip_dir.exists():
+            shutil.rmtree(backup)  # the swap finished; only the cleanup was cut off
+        else:
+            backup.rename(clip_dir)  # the old set was moved aside but the new one never arrived
+
+
+def publish_clip(staged: Path, clip_dir: Path, backup: Path) -> None:
+    """Swap a fully generated clip into place as a whole folder.
+
+    Two directory renames, each atomic: the old set moves aside, then the new set moves in.
+    An interruption leaves either the old set, the new set, or no clip folder plus a backup
+    that recover_interrupted_publish restores. Never a mix of old and new takes.
+    """
+    clip_dir.parent.mkdir(parents=True, exist_ok=True)
+    if backup.exists():
+        shutil.rmtree(backup)
+    if clip_dir.exists():
+        clip_dir.rename(backup)
+    staged.rename(clip_dir)
+    if backup.exists():
+        shutil.rmtree(backup)
 
 
 def rel(path: Path) -> str:
@@ -625,8 +722,7 @@ def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_r
     clip_dir = output_dir / backend.model_id / clip_id
     work_dir = staging_dir(output_dir, backend.model_id, clip_id)
     if not dry_run and work_dir.exists():
-        for old in work_dir.iterdir():
-            old.unlink()
+        shutil.rmtree(work_dir)  # leftovers from an earlier failed attempt
     log: list[dict] = []
     prior_instructions: list[str] = []
     prior_audio_path: str | None = None
@@ -662,7 +758,7 @@ def run_clip(backend: Backend, task: dict, line: str, output_dir: Path, *, dry_r
         prior_instructions.append(rnd["instruction"])
         prior_audio_path = wav_path
     if not dry_run:
-        publish_clip(work_dir, clip_dir, len(task["rounds"]))
+        publish_clip(work_dir, clip_dir, backup_dir(output_dir, backend.model_id, clip_id))
 
 
 def run_all_tasks(
@@ -713,14 +809,16 @@ def run_all_tasks(
             print(f"== {backend.model_id}")
             for task in tasks:
                 clip_dir = output_dir / backend.model_id / task["clip_id"]
-                if not dry_run and not force:
-                    status = existing_clip_status(clip_dir, task, lines[task["clip_id"]])
-                    if status == "complete":
-                        print(f"  {backend.model_id}/{task['clip_id']}: complete, skipping (use --force to redo)")
-                        continue
-                    if status != "missing":
-                        print(f"  {backend.model_id}/{task['clip_id']}: regenerating ({status})")
                 try:
+                    if not dry_run:
+                        recover_interrupted_publish(output_dir, backend.model_id, task["clip_id"])
+                    if not dry_run and not force:
+                        status = existing_clip_status(backend, clip_dir, task, lines[task["clip_id"]])
+                        if status == "complete":
+                            print(f"  {backend.model_id}/{task['clip_id']}: complete, skipping (use --force to redo)")
+                            continue
+                        if status != "missing":
+                            print(f"  {backend.model_id}/{task['clip_id']}: regenerating ({status})")
                     run_clip(backend, task, lines[task["clip_id"]], output_dir, dry_run=dry_run)
                 except Exception as exc:  # noqa: BLE001 - one clip failing must not stop the others
                     # Report loudly at the end; the error type is kept so real bugs stay visible.
