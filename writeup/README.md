@@ -10,7 +10,7 @@ Across 20 clips and 3 rounds of compounding director notes, `eleven_v3` keeps li
 
 A director gives an actor a note between takes: "same line, but angrier." The actor doesn't start over, they carry everything from the last take and layer the new note on top. Three takes in, they're holding three notes at once while still hitting the same mark, the same line, the same timing. This is a basic skill for a human performer. We wanted to know if it's a skill for a TTS model too.
 
-![Pipeline: a generated take gets scored two ways, Retention against the note history, Lock against the original video's timing](pipeline.png)
+![Pipeline: a generated take gets scored two ways, Retention against the note history, Lock against the original video's timing](../pipeline.png)
 *Figure 1. Each round's generated audio is scored for Retention (did it keep accumulating the right acoustic traits) and Lock (does it still sync to the original, untouched video). The two scores combine into a single Directability Score.*
 
 ## 2. Related work
