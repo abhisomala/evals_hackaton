@@ -65,7 +65,14 @@ TRAIT_FEATURES = {
 # Absolute (not round-over-round) checks.
 SAME_WORDS_TRAIT = "same_words"              # Whisper transcript vs task script, scored 1 - WER
 FITS_DURATION_TRAIT = "fits_original_duration"
-FITS_DURATION_TOL_SEC = 0.25                 # duration_match <= 0.25 s (~6 frames @ 25 fps) fits
+# A take fits if duration_match <= max(0.5 s, 15% of the original clip). See README: grounded
+# in how far human re-readings of the same line land from the clip in the reference run.
+FITS_DURATION_MIN_TOL_SEC = 0.5
+FITS_DURATION_TOL_FRACTION = 0.15
+
+
+def fits_duration_tolerance(original_duration_sec):
+    return max(FITS_DURATION_MIN_TOL_SEC, FITS_DURATION_TOL_FRACTION * float(original_duration_sec))
 # Word-level pause placement needs word timestamps; intentionally out of scope for now.
 DEFERRED_TRAIT = re.compile(r"pause_after_\w+")
 
@@ -183,7 +190,35 @@ _WER_TRANSFORM = jiwer.Compose([
 ])
 
 
+# Contractions are expanded on BOTH sides, so "I am" for "I'm" is not a word error.
+# 's is only expanded after these words (elsewhere it is a possessive: "doctor's"); 's -> is and
+# 'd -> would are picked as the canonical forms.
+_IRREGULAR_NT = {"won't": "will not", "can't": "can not", "shan't": "shall not",
+                 "cannot": "can not", "ain't": "is not"}
+_S_IS_WORDS = ("it", "he", "she", "that", "there", "here", "what", "who", "where", "how", "when")
+_CONTRACTION_SUBS = [
+    (re.compile(r"\b(" + "|".join(map(re.escape, _IRREGULAR_NT)) + r")\b"),
+     lambda m: _IRREGULAR_NT[m.group(1)]),
+    (re.compile(r"\b(\w+)n't\b"), r"\1 not"),
+    (re.compile(r"\bi'm\b"), "i am"),
+    (re.compile(r"\blet's\b"), "let us"),
+    (re.compile(r"\b(" + "|".join(_S_IS_WORDS) + r")'s\b"), r"\1 is"),
+    (re.compile(r"\b(\w+)'re\b"), r"\1 are"),
+    (re.compile(r"\b(\w+)'ll\b"), r"\1 will"),
+    (re.compile(r"\b(\w+)'ve\b"), r"\1 have"),
+    (re.compile(r"\b(\w+)'d\b"), r"\1 would"),
+]
+
+
+def expand_contractions(text):
+    text = re.sub("[\u2018\u2019\u02bc`]", "'", text.lower())
+    for pattern, repl in _CONTRACTION_SUBS:
+        text = pattern.sub(repl, text)
+    return text
+
+
 def word_error_rate(reference, hypothesis):
+    reference, hypothesis = expand_contractions(reference), expand_contractions(hypothesis)
     if not _WER_TRANSFORM(hypothesis)[0]:
         return 1.0
     return float(jiwer.wer(reference, hypothesis, reference_transform=_WER_TRANSFORM,
@@ -193,7 +228,7 @@ def word_error_rate(reference, hypothesis):
 # ---------------------------------------------------------------- retention
 
 def score_retention(wav_path, round_num, expected_retained, expected_new, prior_wav_paths,
-                    script=None, duration_match=None):
+                    script=None, duration_match=None, original_duration_sec=None):
     """Returns a dict of sub-scores; `retention_score` is the collapsed 0-1 summary value.
 
     Round 1 is a baseline (nothing to retain yet): retention_score=1.0, flagged in notes.
@@ -204,9 +239,10 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
       - new_trait: fraction of new-trait feature checks that moved >= NEW_TRAIT_MIN_CHANGE
         in the expected direction.
       - embedding_similarity: mean ECAPA cosine similarity to every prior round, clipped to [0,1].
-      - same_words (if tagged): max(0, 1 - WER) of the Whisper transcript vs `script`.
+      - same_words (if tagged): max(0, 1 - WER) of the Whisper transcript vs `script`,
+        contractions expanded on both sides.
       - duration_fit (if fits_original_duration is tagged): 1 if Lock's duration_match
-        <= FITS_DURATION_TOL_SEC else 0.
+        <= fits_duration_tolerance(original_duration_sec) else 0.
       retention_score = mean of the available sub-scores. A silent take scores 0 on the
       acoustic and ECAPA sub-scores (they cannot be dropped as NaN, or silence would outrank speech).
     pause_after_<word> tags are not scored (deferred) and are listed as such in notes.
@@ -240,11 +276,15 @@ def score_retention(wav_path, round_num, expected_retained, expected_new, prior_
     if FITS_DURATION_TRAIT in all_traits:
         if duration_match is None or math.isnan(duration_match):
             raise GradingError(f"fits_original_duration is tagged but no duration_match: {wav_path}")
-        fits = duration_match <= FITS_DURATION_TOL_SEC
+        if not original_duration_sec:
+            raise GradingError(
+                f"fits_original_duration is tagged but no original_duration_sec: {wav_path}")
+        tol = fits_duration_tolerance(original_duration_sec)
+        fits = duration_match <= tol
         result["duration_fit"] = 1.0 if fits else 0.0
         result["notes"].append(
             f"fits_original_duration: {'yes' if fits else 'no'} "
-            f"(off by {duration_match:.2f}s, tolerance {FITS_DURATION_TOL_SEC}s)")
+            f"(off by {duration_match:.2f}s, tolerance {tol:.2f}s)")
 
     special = {SAME_WORDS_TRAIT, FITS_DURATION_TRAIT}
     unmapped = sorted({t for t in all_traits if t not in TRAIT_FEATURES and t not in special
@@ -455,8 +495,9 @@ SUMMARY_COLUMNS = [
 
 
 def write_summary(detail, summary_path):
-    """Per-model means, one row per round plus `all`. Retention `all` excludes round 1
-    (always the 1.0 baseline). same_words / fits_duration_rate include round 1."""
+    """Cross-model summary: for every model_id, one row per round plus an `all` (overall mean)
+    row, models in alphabetical order. Retention `all` excludes round 1 (always the 1.0
+    baseline). same_words / fits_duration_rate include round 1."""
     def mean(vals):
         vals = [v for v in vals if v is not None and not math.isnan(v)]
         return _fmt(float(np.mean(vals))) if vals else ""
@@ -535,7 +576,8 @@ def run_all(tasks_json_path, outputs_dir, clips_dir, model_ids, results_path=Non
                 ret = score_retention(wav, n, rnd["expected_retained_traits"],
                                       rnd["expected_new_traits"], list(prior),
                                       script=task_script(task),
-                                      duration_match=lock["duration_match"])
+                                      duration_match=lock["duration_match"],
+                                      original_duration_sec=task["original_duration_sec"])
                 notes = ret["notes"] + lock["notes"]
                 if n > 1:
                     notes.append("sub: " + " ".join(
