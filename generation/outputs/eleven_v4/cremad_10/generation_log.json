@@ -1,0 +1,112 @@
+[
+  {
+    "round": 1,
+    "instruction": "Add a short pause after 'stop'. Still finish on time.",
+    "prior_instructions": [],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "We'll stop... in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": null,
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_10/round_1.wav",
+    "duration_sec": 2.48,
+    "target_duration_sec": 2.77,
+    "generated_at": "2026-12-05T20:31:43+00:00"
+  },
+  {
+    "round": 2,
+    "instruction": "Project more, like they're across the room. Keep the pause after 'stop'.",
+    "prior_instructions": [
+      "Add a short pause after 'stop'. Still finish on time."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] We'll stop... in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_10/round_1.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_10/round_2.wav",
+    "duration_sec": 2.56,
+    "target_duration_sec": 2.77,
+    "generated_at": "2026-12-05T20:31:44+00:00"
+  },
+  {
+    "round": 3,
+    "instruction": "Pitch it a bit lower. Same volume and pace. Keep the pause after 'stop' and the extra volume.",
+    "prior_instructions": [
+      "Add a short pause after 'stop'. Still finish on time.",
+      "Project more, like they're across the room. Keep the pause after 'stop'."
+    ],
+    "api_params": {
+      "endpoint": "https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb",
+      "query": {
+        "output_format": "wav_24000"
+      },
+      "body": {
+        "text": "[projecting loudly] [lower, deeper voice] We'll stop... in a couple of minutes",
+        "model_id": "eleven_v4",
+        "voice_settings": {
+          "stability": 0.5
+        }
+      },
+      "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
+      "tags_dropped_by_later_notes": [],
+      "pauses_after": [
+        "stop"
+      ],
+      "target_duration_sent": false
+    },
+    "model_id": "eleven_v4",
+    "line": "We'll stop in a couple of minutes",
+    "prior_audio": {
+      "path": "generation/outputs/eleven_v4/cremad_10/round_2.wav",
+      "used": false,
+      "how": "eleven_v4 text-to-speech takes no reference audio; note history is sent as tags"
+    },
+    "output": "generation/outputs/eleven_v4/cremad_10/round_3.wav",
+    "duration_sec": 2.72,
+    "target_duration_sec": 2.77,
+    "generated_at": "2026-12-05T20:31:45+00:00"
+  }
+]

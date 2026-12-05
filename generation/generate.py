@@ -460,7 +460,7 @@ class ElevenLabsV3(Backend):
         for task in tasks:
             controls = ElevenControls()
             for rnd in task["rounds"]:
-                where = f"eleven_v3: {task['clip_id']} round {rnd['round']}"
+                where = f"{self.model_id}: {task['clip_id']} round {rnd['round']}"
                 note = rnd["instruction"]
                 for word in [v for _, kind, v in note_to_actions(note) if kind == "pause"]:
                     try:
@@ -492,7 +492,7 @@ class ElevenLabsV3(Backend):
             "query": {"output_format": self.output_format},
             "body": {
                 "text": text,
-                "model_id": "eleven_v3",
+                "model_id": self.model_id,
                 "voice_settings": voice_settings,
             },
             "direction_channel": "inline audio tags + voice_settings.speed (cumulative over all notes)",
@@ -503,7 +503,7 @@ class ElevenLabsV3(Backend):
         prior_audio = {
             "path": req.prior_audio_path,
             "used": False,
-            "how": "eleven_v3 text-to-speech takes no reference audio; note history is sent as tags",
+            "how": f"{self.model_id} text-to-speech takes no reference audio; note history is sent as tags",
         }
         return api_params, prior_audio
 
@@ -516,6 +516,14 @@ class ElevenLabsV3(Backend):
             json=api_params["body"],
         )
         return audio_from_wav_bytes(resp.content), {}
+
+
+
+class ElevenLabsV4(ElevenLabsV3):
+    """Eleven v4: same request shape and control channel as v3 (inline audio tags,
+    voice_settings.speed, "..." pauses), so the two are directly comparable and the
+    difference measured is the model. v4 drops SSML <break>, which the v3 path never sends."""
+    model_id = "eleven_v4"
 
 
 class OpenAIMiniTTS(Backend):
@@ -777,11 +785,13 @@ class StepAudioEditXOnModal(Backend):
 
 
 BACKENDS: dict[str, type[Backend]] = {
-    b.model_id: b for b in (ElevenLabsV3, OpenAIMiniTTS, GeminiTTSViaGateway, StepAudioEditXOnModal)
+    b.model_id: b for b in (
+        ElevenLabsV3, ElevenLabsV4, OpenAIMiniTTS, GeminiTTSViaGateway, StepAudioEditXOnModal
+    )
 }
 # Hume Octave was in Tier 1 but was dropped: no credits.
 TIER1 = ["eleven_v3", "gpt-4o-mini-tts"]
-TIER2 = ["gemini-tts"]  # spec: add once Tier 1 runs clean; run with --models ... gemini-tts
+TIER2 = ["eleven_v4", "gemini-tts"]  # spec: add once Tier 1 runs clean; run with --models ...
 TIER3 = ["step-audio-editx"]  # spec: one open-source stretch model, on Modal
 
 
