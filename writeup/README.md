@@ -68,8 +68,6 @@ Two-path run on `data/tasks.json` (9 CREMA-D clips × literal/director paths × 
 | `indextts2` | director | 27/27 | 0.683 | 0.714 | 4.71 | 1.00 | 0.67 |
 | `indextts2` | all | 54/54 | 0.674 | 0.717 | 4.90 | 1.00 | 0.69 |
 
-Rows marked (partial) cover only the takes scored so far and will change; models with no scored rows have no numbers.
-
 ## 6. Limitations
 
 - We don't apply any loudness normalization ourselves; the `louder` note's 5/6 failure rate is evidence the model (or ElevenLabs' API) is normalizing output loudness regardless of instruction, not evidence our grader is miscalibrated.
