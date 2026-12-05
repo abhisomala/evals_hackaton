@@ -488,11 +488,18 @@ def _video_duration(video_path):
     return float(out.stdout.strip())
 
 
+def _cache_key(video_path):
+    """Cache name for a source video: basename plus size and mtime, so a different file with the
+    same name (e.g. a placeholder clip) never reuses another file's cached crops or audio."""
+    st = os.stat(video_path)
+    return f"{os.path.splitext(os.path.basename(video_path))[0]}_{st.st_size}_{int(st.st_mtime)}"
+
+
 def _face_tracks_for(video_path, cache_dir=None):
     """SyncNet face detection + tracking + crops of the ORIGINAL video, run once per video and
     cached. Only the audio differs between takes, so the S3FD pass is identical for every take."""
     cache_dir = cache_dir or os.path.join(os.path.expanduser("~"), ".cache", "evals_hackaton", "syncnet_faces")
-    out = os.path.join(cache_dir, os.path.splitext(os.path.basename(video_path))[0])
+    out = os.path.join(cache_dir, _cache_key(video_path))
     if os.path.isfile(os.path.join(out, "pywork", "take", "tracks.pckl")):
         return out
     tmp = out + f".tmp{os.getpid()}"
@@ -672,7 +679,7 @@ def original_audio_for(video_path, cache_dir=None):
     """The clip's original, pre-instruction audio as 16 kHz mono wav (cached)."""
     cache_dir = cache_dir or os.path.join(os.path.expanduser("~"), ".cache", "evals_hackaton", "original_audio")
     os.makedirs(cache_dir, exist_ok=True)
-    out = os.path.join(cache_dir, os.path.splitext(os.path.basename(video_path))[0] + ".wav")
+    out = os.path.join(cache_dir, _cache_key(video_path) + ".wav")
     if not os.path.isfile(out):
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-vn", "-ac", "1",
               "-ar", "16000", out])
