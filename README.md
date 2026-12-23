@@ -1,31 +1,61 @@
-# Roll Sound, Take 3: A Multi-Take Benchmark for AI Voices
+# Roll Sound, Take 3
 
-**Abhijit Somala, Ethan Liu, Yvonne Hao**
+**A multi-take benchmark for AI voice directability**
 
-![Pipeline: a clip branches into literal and director-style compounding notes, each generates 3 takes, and every take is scored for Retention against the original clip and Lock against the original video](pipeline.png)
-*Figure 1. Each take is scored on whether it kept the instructed trait (Retention) and whether it still syncs to the original, unedited footage (Lock). The two combine into a single Directability Score.*
+Abhijit Somala, Ethan Liu, Yvonne Hao
 
-## The problem
+[Full research writeup](writeup/README.md) · [Generation](generation/README.md) · [Grading](grading/README.md) · [Results](grading/summary.csv)
 
-On a real set, a director doesn't get the take they want in one pass. They give a note, the actor does it again, and that note has to be held while a new one gets layered on top — three notes deep, the actor is still hitting the same line, the same timing, the same face on screen. ADR (post-production dialogue replacement) works the same way: a sound editor gives rounds of notes on a dub, and the final take still has to sync to video that was locked months earlier.
+Most voice-generation evaluations assess a single output. This project asks a more production-oriented question: can an AI voice incorporate successive directing notes while preserving the timing of the original footage?
 
-No voice-AI benchmark tests this. Existing dubbing evals (EmoDubber, InstructDubber, FunCineForge, TA-Dubbing, VOX-DUB, EdiDub) grade a single pass: script in, dub out, matched to video once. Existing multi-round revision evals (Step-Audio-EditX, DialInstruct-TTS, SpeechEditBench, Audio MultiChallenge) test whether a model can hold compounding instructions, but only on audio — there's no video, no lock to break. Nobody has put a persistent video lock inside a multi-round compounding loop, even though that's the literal structure of how ADR actually gets delivered in production (e.g. sync.so's own multi-round QC pipeline: visual dubbing pass, near-final, final delivery).
+![Multi-take benchmark pipeline: each source clip branches into two note sequences, with three takes per sequence scored on instruction retention and synchronization.](pipeline.png)
 
-## Why it matters
+## Findings
 
-If a studio wants to put AI dubbing into a real pipeline, "sounds right once" isn't the bar — the take has to survive notes. A model that nails round 1 and quietly drifts out of lip-sync, or drops an earlier instruction, by round 3 is not production-ready, even if any single round looks fine in isolation. This benchmark is built to catch exactly that failure mode, which single-pass evals structurally cannot see.
+The reported experiment evaluates four models on nine CREMA-D clips, with two three-round note sequences per clip: 54 takes per model, 216 takes altogether.
 
-## What we test
+| Model | Directability | Takes drifting 8+ frames |
+| --- | ---: | ---: |
+| IndexTTS2 | 0.498 | 37/54 |
+| Step-Audio-EditX | 0.419 | 38/54 |
+| Eleven v4 | 0.396 | 40/54 |
+| Eleven v3 | 0.385 | 41/54 |
 
-CREMA-D clips carried through rounds of compounding director notes, each take scored on whether it kept every prior instruction (Retention) and whether it still locks to the original, unedited footage (Lock). Full task design, grader methodology, and results are in [writeup/README.md](writeup/README.md).
+**156 of 216 takes drifted at least eight frames.** In this experiment, synchronization was a major failure mode even when instruction retention remained relatively stable.
 
-## Reproducibility
+These are results on the reported clips, models and grading configuration, not a general ranking of voice models. Model input interfaces differ; see the writeup for the note translation, timing penalty and limitations.
 
+## Method
+
+1. Start from a fixed video and its original speech.
+2. Apply successive literal or director-style instructions.
+3. Measure retention using acoustic features, speaker similarity and transcription.
+4. Score synchronization against the unedited video, penalizing delivered timing drift.
+5. Combine retention and synchronization into the Directability Score.
+
+## Repository
+
+| Path | Purpose |
+| --- | --- |
+| [data/](data/) | Task definitions and source data documentation |
+| [generation/](generation/) | Model-specific generation and configuration |
+| [grading/](grading/) | Scoring, reference preparation and result tables |
+| [writeup/](writeup/) | Methodology, results and limitations |
+
+## Reproducing the experiment
+
+Consult the [generation guide](generation/README.md) and [grading guide](grading/README.md) for model-specific prerequisites. Some model runs require commercial API access or remote compute; the commands below are examples from the existing project, not a cost-free setup.
+
+```bash
 python generation/generate.py --tasks data/tasks.json --model eleven_v3 --out generation/outputs/
 python grading/score.py --generated generation/outputs/ --tasks data/tasks.json --out grading/results_eleven_v3.csv
+```
 
-Run once per model. Outputs: `grading/results_<model>.csv`, `grading/summary.csv`, `data/spec.md`.
+Repeat with the supported model configurations. The published results are in [grading/](grading/).
 
 ## Data sources
-- RAVDESS (CC BY-NC-SA)
+
 - CREMA-D (ODbL v1.0)
+- RAVDESS (CC BY-NC-SA)
+
+Check the applicable dataset and model terms before reuse.
