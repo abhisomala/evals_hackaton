@@ -2,6 +2,8 @@
 
 **A multi-take benchmark for AI voice directability**
 
+*Evals Hackathon · December 2026 · Audio / video model evaluation*
+
 Abhijit Somala, Ethan Liu, Yvonne Hao
 
 [Full research writeup](writeup/README.md) · [Generation](generation/README.md) · [Grading](grading/README.md) · [Results](grading/summary.csv)
@@ -20,6 +22,8 @@ The reported experiment evaluates four models on nine CREMA-D clips, with two th
 | Step-Audio-EditX | 0.419 | 38/54 |
 | Eleven v4 | 0.396 | 40/54 |
 | Eleven v3 | 0.385 | 41/54 |
+
+![Comparison of takes drifting eight or more frames: IndexTTS2 37, Step-Audio-EditX 38, Eleven v4 40, Eleven v3 41, out of 54 per model.](docs/synchronization-drift.svg)
 
 **156 of 216 takes drifted at least eight frames.** In this experiment, synchronization was a major failure mode even when instruction retention remained relatively stable.
 
